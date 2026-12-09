@@ -6,9 +6,9 @@ from pathlib import Path
 import streamlit as st
 
 from core import auth
-from views import ajustes, caja, inicio, inventario, reportes, sava_info, vender, ventas
+from views import ajustes, caja, inicio, inventario, portada, reportes, sava_info, vender, ventas
 from views.contexto import es_demo_publica, estado_guardado, hay_nube, obtener_ctx, secreto
-from views.ui import SAVA, encabezado, enlace_whatsapp, estilos, sello_sava
+from views.ui import enlace_whatsapp, estilos, sello_sava
 
 st.set_page_config(page_title="Demo SAVA Stock · SAVA Software", page_icon=":material/liquor:", layout="wide")
 estilos()
@@ -17,17 +17,16 @@ _LOGO_SAVA = Path(__file__).resolve().parent / "assets" / "sava-claro.png"
 
 
 def _login(nombre: str) -> None:
-    _, centro, _ = st.columns([1, 1.3, 1])
-    with centro:
-        st.write("")
-        encabezado(nombre, "Inventario y ventas · SAVA Stock")
+    with portada.portada(_LOGO_SAVA, nombre):
         configurada = secreto("APP_PASSWORD")
         if not configurada and not hay_nube():
             configurada = "demo"
-            st.info("Modo demostración sin base en la nube. Clave: **demo**")
+            st.info("Modo demostración sin base en la nube. Clave: **demo**", icon=":material/science:")
         elif es_demo_publica() and configurada:
             st.info(f"**Demo pública de SAVA Stock.** Clave: **{configurada}**  \nPruebe vender, revisar el "
                     "inventario y ver los reportes. El negocio y los datos son ficticios.", icon=":material/science:")
+        else:
+            st.caption("Ingrese la clave del negocio para entrar.")
         if not configurada:
             st.error("Falta APP_PASSWORD en los secrets de Streamlit. Ver DEPLOY.md.")
             st.link_button("Pedir ayuda a SAVA por WhatsApp", enlace_whatsapp("Hola SAVA, la demo de SAVA Stock no abre."),
@@ -46,7 +45,6 @@ def _login(nombre: str) -> None:
                     st.rerun()
                 st.session_state["intentos_fallidos"] = fallidos + 1
                 st.error("Clave incorrecta.")
-        st.caption(f"¿Problemas para entrar? Soporte por WhatsApp {SAVA['whatsapp_txt']}.")
 
 
 def main() -> None:

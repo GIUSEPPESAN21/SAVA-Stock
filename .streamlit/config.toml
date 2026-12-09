@@ -29,6 +29,7 @@ linkColor = "#E8B04B"
 
 [server]
 enableXsrfProtection = true
+enableStaticServing = true
 maxUploadSize = 10
 
 [browser]
