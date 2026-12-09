@@ -1,11 +1,13 @@
 """Historial de ventas, detalle, recibo y anulación."""
 from __future__ import annotations
 
+import io
 from datetime import timedelta
 
+import pandas as pd
 import streamlit as st
 
-from core import schema
+from core import analisis, schema
 from core.timeutil import local_date, now_utc
 from core.ventas import anular_venta, enlace_whatsapp, recibo_texto
 from views.contexto import Ctx, con_pesos, cop, ejecutar
@@ -13,7 +15,7 @@ from views.ui import encabezado
 
 
 def render(ctx: Ctx) -> None:
-    encabezado("Ventas", "Historial, recibos y anulaciones")
+    encabezado("Ventas", "Historial, recibos, anulaciones y Excel")
     hoy = local_date(now_utc())
     c1, c2, c3 = st.columns([1.2, 1, 1])
     rango = c1.date_input("Fechas", value=(hoy - timedelta(days=6), hoy), max_value=hoy, format="DD/MM/YYYY")
@@ -39,6 +41,18 @@ def render(ctx: Ctx) -> None:
     m1.metric("Total", cop(int(activas["total"].sum())), border=True)
     m2.metric("Ventas", len(activas), border=True)
     m3.metric("Descuentos", cop(int(activas["descuento"].sum())), border=True)
+
+    def _excel() -> bytes:
+        detalle = analisis.detalle_ventas(activas, ctx.store.tabla(schema.VENTA_ITEMS))
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as xw:
+            detalle.to_excel(xw, sheet_name="ventas", index=False)
+        return buf.getvalue()
+
+    st.download_button("Descargar ventas en Excel", _excel, f"ventas_{desde}_{hasta}.xlsx",
+                       mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       icon=":material/table_view:", disabled=activas.empty,
+                       help="Una fila por producto vendido, con fecha, hora, medio de pago y utilidad.")
 
     cols = ["id", "fecha_local", "hora_local", "total", "descuento", "medio_pago", "estado"]
     sel = st.dataframe(

@@ -157,7 +157,7 @@ def test_reporte_pdf_con_y_sin_datos():
     v, i = analisis.filtrar(s.tabla(schema.VENTAS), s.tabla(schema.VENTA_ITEMS), desde, hasta)
     k = analisis.kpis(v, i)
     pedido = pedido_sugerido(s.tabla(schema.PRODUCTOS), s.tabla(schema.MOVIMIENTOS), ahora=ahora)
-    pdf = reporte_pdf.generar("Estanco Demo", desde, hasta, k, analisis.top_productos(i),
+    pdf = reporte_pdf.generar("Demo SAVA Stock", desde, hasta, k, analisis.top_productos(i),
                               analisis.por_categoria(i, s.tabla(schema.PRODUCTOS)), analisis.por_medio(v), pedido,
                               "Resumen — con raya larga y “comillas”", "07/12/2026 3:00 p. m.")
     assert pdf.startswith(b"%PDF") and len(pdf) > 3000

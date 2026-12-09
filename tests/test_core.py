@@ -310,7 +310,7 @@ def test_tabla_inventario_estados(store_con_productos):
 
 # ------------------------------------------------------------- config/auth
 def test_config(store):
-    assert config.leer(store)["negocio.nombre"] == "Estanco Demo"
+    assert config.leer(store)["negocio.nombre"] == "Demo SAVA Stock"
     config.guardar(store, {"negocio.whatsapp": "573000000000", "negocio.nombre": "=Mi Tienda"})
     cfg = config.leer(store)
     assert cfg["negocio.whatsapp"] == "573000000000" and cfg["negocio.nombre"] == "'=Mi Tienda"
@@ -383,6 +383,9 @@ def test_demo_publica_se_renueva_cada_dia():
     assert cfg["negocio.direccion"]
     assert not demo.necesita_renovar(cfg, date(2026, 12, 7))
     assert demo.necesita_renovar(cfg, date(2026, 12, 8))
+    assert demo.necesita_renovar({**cfg, "demo.version": "viejo"}, date(2026, 12, 7))
+    demo.cargar_demo(s, ahora=ahora, forzar_negocio=True)
+    assert config.leer(s)["negocio.nombre"] == demo.CONFIG_DEMO["negocio.nombre"]
     demo.cargar_demo(s, ahora=ahora + timedelta(days=1))
     cfg = config.leer(s)
     assert cfg["demo.fecha"] == "2026-12-08"

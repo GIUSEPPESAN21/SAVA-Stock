@@ -6,7 +6,7 @@ from core.storage import Store
 from core.textos import limpiar
 
 DEFAULTS: dict[str, str] = {
-    "negocio.nombre": "Estanco Demo",
+    "negocio.nombre": "Demo SAVA Stock",
     "negocio.ciudad": "Valle del Cauca",
     "negocio.direccion": "Calle de ejemplo # 1-23",
     "negocio.whatsapp": "",

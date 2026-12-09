@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 import pandas as pd
 
@@ -133,3 +134,121 @@ def datos_para_ia(k: Kpis, top: pd.DataFrame, horas: pd.DataFrame, cats: pd.Data
         ),
     ]
     return "\n".join(partes)
+
+
+# ------------------------------------------------- análisis avanzado (SAVA Stock)
+
+
+def periodo_anterior(desde: date, hasta: date) -> tuple[date, date]:
+    """El periodo inmediatamente anterior, con el mismo número de días."""
+    dias = (hasta - desde).days + 1
+    return desde - timedelta(days=dias), desde - timedelta(days=1)
+
+
+def variacion(actual: int, anterior: int) -> str | None:
+    """Cambio porcentual con signo ("+12.5%"); None si no hay base para comparar."""
+    if anterior == 0:
+        return None
+    pct = (Decimal(actual - anterior) / Decimal(anterior) * 100).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return f"{'+' if pct > 0 else ''}{pct}%"
+
+
+def comparativo(actual: Kpis, anterior: Kpis) -> pd.DataFrame:
+    """Tabla de indicadores del periodo frente al periodo anterior."""
+    filas = [
+        ("Ventas", actual.ventas, anterior.ventas, True),
+        ("Utilidad bruta", actual.utilidad_bruta, anterior.utilidad_bruta, True),
+        ("Ticket promedio", actual.ticket_promedio, anterior.ticket_promedio, True),
+        ("Número de ventas", actual.num_ventas, anterior.num_ventas, False),
+        ("Unidades vendidas", actual.unidades, anterior.unidades, False),
+    ]
+    return pd.DataFrame(
+        [
+            {"indicador": n, "actual": a, "anterior": b, "diferencia": a - b, "variacion": variacion(a, b) or "—",
+             "en_pesos": pesos}
+            for n, a, b, pesos in filas
+        ]
+    )
+
+
+def clasificacion_abc(i: pd.DataFrame) -> pd.DataFrame:
+    """Productos A (80 % de las ventas), B (siguiente 15 %) y C (último 5 %)."""
+    columnas = ["sku", "nombre", "ventas", "unidades", "participacion", "clase"]
+    if i.empty:
+        return pd.DataFrame(columns=columnas)
+    g = (
+        i.groupby(["sku", "nombre"], as_index=False)
+        .agg(ventas=("total_linea", "sum"), unidades=("unidades", "sum"))
+        .sort_values(["ventas", "sku"], ascending=[False, True])
+        .reset_index(drop=True)
+    )
+    total = int(g["ventas"].sum())
+    acumulado = 0
+    clases, participacion = [], []
+    for v in g["ventas"]:
+        previo = acumulado
+        acumulado += int(v)
+        participacion.append(format_percent(int(v), total))
+        # La clase depende de dónde EMPIEZA el producto en la curva acumulada.
+        if total and previo * 100 < 80 * total:
+            clases.append("A")
+        elif total and previo * 100 < 95 * total:
+            clases.append("B")
+        else:
+            clases.append("C")
+    g["participacion"] = participacion
+    g["clase"] = clases
+    return g[columnas]
+
+
+def resumen_abc(abc: pd.DataFrame) -> pd.DataFrame:
+    """Cuántos productos y qué parte de las ventas tiene cada clase."""
+    total = int(abc["ventas"].sum()) if not abc.empty else 0
+    filas = []
+    for clase, texto in (("A", "Los que mueven el negocio"), ("B", "Apoyo"), ("C", "Poco movimiento")):
+        sub = abc[abc["clase"] == clase]
+        filas.append({"clase": clase, "que_es": texto, "productos": len(sub),
+                      "ventas": int(sub["ventas"].sum()), "participacion": format_percent(int(sub["ventas"].sum()), total)})
+    return pd.DataFrame(filas)
+
+
+def productos_quietos(inventario: pd.DataFrame, ventas: pd.DataFrame, items: pd.DataFrame, hoy: date,
+                      dias: int = 30) -> pd.DataFrame:
+    """Productos con existencias que no se han vendido en los últimos `dias` días.
+
+    `valor_costo` es la plata quieta en bodega (existencias x costo).
+    """
+    columnas = ["sku", "nombre", "presentacion", "stock", "valor_costo", "ultima_venta"]
+    if inventario.empty:
+        return pd.DataFrame(columns=columnas)
+    activas = ventas[ventas["estado"] == "activa"][["id", "fecha_local"]]
+    m = items[["venta_id", "sku"]].merge(activas, left_on="venta_id", right_on="id", how="inner")
+    ultima = m.groupby("sku")["fecha_local"].max().to_dict()
+    corte = (hoy - timedelta(days=dias - 1)).isoformat()
+    inv = inventario[inventario["stock"] > 0].copy()
+    inv["ultima_venta"] = inv["sku"].map(lambda s: ultima.get(s, ""))
+    quietos = inv[inv["ultima_venta"] < corte]
+    return quietos.sort_values(["valor_costo", "sku"], ascending=[False, True])[columnas].reset_index(drop=True)
+
+
+def detalle_ventas(v: pd.DataFrame, i: pd.DataFrame) -> pd.DataFrame:
+    """Una fila por producto vendido, con fecha, hora y medio de pago (para Excel)."""
+    columnas = ["venta", "fecha", "hora", "medio_pago", "producto", "modo", "cantidad", "unidades",
+                "precio_unitario", "total_linea", "utilidad"]
+    if v.empty or i.empty:
+        return pd.DataFrame(columns=columnas)
+    m = i.merge(v[["id", "fecha_local", "hora_local", "medio_pago"]], left_on="venta_id", right_on="id")
+    m = m.sort_values(["venta_id", "sku"]).reset_index(drop=True)
+    return pd.DataFrame({
+        "venta": "V-" + m["venta_id"].astype(int).astype(str),
+        "fecha": m["fecha_local"],
+        "hora": m["hora_local"],
+        "medio_pago": m["medio_pago"],
+        "producto": m["nombre"],
+        "modo": m["modo"],
+        "cantidad": m["cantidad"].astype(int),
+        "unidades": m["unidades"].astype(int),
+        "precio_unitario": m["precio_unitario"].astype(int),
+        "total_linea": m["total_linea"].astype(int),
+        "utilidad": (m["total_linea"] - m["costo_linea"]).astype(int),
+    })[columnas]

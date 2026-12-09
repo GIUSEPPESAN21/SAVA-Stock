@@ -180,25 +180,30 @@ def construir(ahora: datetime | None = None, dias: int = 30, semilla: int = 7) -
     tablas[schema.VENTAS] = pd.DataFrame(ventas, columns=schema.columnas(schema.VENTAS))
     tablas[schema.VENTA_ITEMS] = pd.DataFrame(items, columns=schema.columnas(schema.VENTA_ITEMS))
     tablas[schema.CONFIG] = pd.DataFrame(
-        [{"clave": "demo.activo", "valor": "si"}, {"clave": "demo.fecha", "valor": hoy.isoformat()}]
+        [{"clave": "demo.activo", "valor": "si"}, {"clave": "demo.fecha", "valor": hoy.isoformat()},
+         {"clave": "demo.version", "valor": VERSION_DEMO}]
     )
     return tablas
 
 
 # Datos del negocio de la demostración: negocio ficticio de SAVA para mostrar a posibles clientes.
 CONFIG_DEMO: dict[str, str] = {
-    "negocio.nombre": "Estanco Demo",
+    "negocio.nombre": "Demo SAVA Stock",
     "negocio.ciudad": "Valle del Cauca",
     "negocio.direccion": "Calle de ejemplo # 1-23",
     "recibo.mensaje": "¡Gracias por su compra! Recibo de demostración de SAVA Stock. "
                       "El exceso de alcohol es perjudicial para la salud.",
 }
-_CLAVES_DEMO = {"demo.activo", "demo.fecha"}
+_CLAVES_DEMO = {"demo.activo", "demo.fecha", "demo.version"}
+# Subir este número obliga a la demo pública a regenerarse (por ejemplo, si cambian sus datos de negocio).
+VERSION_DEMO = "2"
 
 
 def necesita_renovar(cfg: dict[str, str], hoy: date) -> bool:
-    """La demo pública se regenera una vez al día para que «Hoy» siempre tenga ventas."""
-    return cfg.get("demo.activo") == "si" and cfg.get("demo.fecha", "") != hoy.isoformat()
+    """La demo pública se regenera una vez al día para que «Hoy» siempre tenga ventas, o si cambió su versión."""
+    if cfg.get("demo.activo") != "si":
+        return False
+    return cfg.get("demo.fecha", "") != hoy.isoformat() or cfg.get("demo.version", "") != VERSION_DEMO
 
 
 def _mov(i: int, t_local: datetime, sku: str, tipo: str, cant: int, costo: int, ref: str, nota: str) -> dict:
@@ -215,14 +220,20 @@ def _mov(i: int, t_local: datetime, sku: str, tipo: str, cant: int, costo: int, 
     }
 
 
-def cargar_demo(store: Store, ahora: datetime | None = None) -> None:
-    """Reemplaza TODA la base por los datos de demostración."""
+def cargar_demo(store: Store, ahora: datetime | None = None, forzar_negocio: bool = False) -> None:
+    """Reemplaza TODA la base por los datos de demostración.
+
+    `forzar_negocio`: la demo pública vuelve a poner los datos del negocio de la demo (Ajustes está bloqueado).
+    """
     nuevas = construir(ahora)
     with store.transaction("Carga datos de demostración") as tx:
         for nombre, df in nuevas.items():
             if nombre == schema.CONFIG:
                 cfg = tx.tabla(schema.CONFIG)
                 actuales = set(cfg["clave"])
+                if forzar_negocio:
+                    cfg = cfg[~cfg["clave"].isin(CONFIG_DEMO)]
+                    actuales = set(cfg["clave"])
                 propias = [{"clave": k, "valor": v} for k, v in CONFIG_DEMO.items() if k not in actuales]
                 cfg = cfg[~cfg["clave"].isin(_CLAVES_DEMO)]
                 df = pd.concat([cfg, df, pd.DataFrame(propias, columns=["clave", "valor"])], ignore_index=True)

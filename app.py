@@ -1,15 +1,19 @@
-"""Demo de SAVA Stock (negocio ficticio «Estanco Demo»). Solo enrutado, sesión y acceso."""
+"""Demo de SAVA Stock (negocio ficticio «Demo SAVA Stock»). Solo enrutado, sesión y acceso."""
 from __future__ import annotations
+
+from pathlib import Path
 
 import streamlit as st
 
 from core import auth
-from views import ajustes, caja, inicio, inventario, reportes, vender, ventas
+from views import ajustes, caja, inicio, inventario, reportes, sava_info, vender, ventas
 from views.contexto import es_demo_publica, estado_guardado, hay_nube, obtener_ctx, secreto
 from views.ui import SAVA, encabezado, enlace_whatsapp, estilos, sello_sava
 
 st.set_page_config(page_title="Demo SAVA Stock · SAVA Software", page_icon=":material/liquor:", layout="wide")
 estilos()
+
+_LOGO_SAVA = Path(__file__).resolve().parent / "assets" / "sava-claro.png"
 
 
 def _login(nombre: str) -> None:
@@ -47,7 +51,7 @@ def _login(nombre: str) -> None:
 
 def main() -> None:
     ctx = obtener_ctx()
-    nombre = ctx.cfg.get("negocio.nombre", "Estanco Demo")
+    nombre = ctx.cfg.get("negocio.nombre", "Demo SAVA Stock")
     if not st.session_state.get("autenticado"):
         _login(nombre)
         return
@@ -55,6 +59,7 @@ def main() -> None:
     st.logo("assets/logo.svg", size="large", icon_image="assets/icono.svg")
     with st.sidebar:
         st.caption(f"{nombre} · {ctx.cfg.get('negocio.ciudad', '')}")
+        st.badge("Plan SAVA Stock", icon=":material/workspace_premium:", color="orange")
         if ctx.es_demo:
             st.warning("Datos de demostración", icon=":material/science:")
         if ctx.demo_publica:
@@ -74,6 +79,8 @@ def main() -> None:
         st.Page(lambda: caja.render(ctx), title="Cuadre de caja", icon=":material/payments:", url_path="caja"),
         st.Page(lambda: reportes.render(ctx), title="Reportes e IA", icon=":material/insights:", url_path="reportes"),
         st.Page(lambda: ajustes.render(ctx), title="Ajustes", icon=":material/settings:", url_path="ajustes"),
+        st.Page(lambda: sava_info.render(nombre, _LOGO_SAVA, acento="#8E1B3A"), title="Conozca SAVA",
+                icon=":material/rocket_launch:", url_path="sava"),
     ]
     nav = st.navigation(paginas)
     with st.sidebar:

@@ -1,7 +1,7 @@
 # SAVA Stock · Demo
 
 Demostración pública del plan **SAVA Stock · suscripción** de **SAVA Software**, con un negocio
-**ficticio** («Estanco Demo»): marca propia (vino y oro), catálogo de un estanco con precios de ejemplo
+**ficticio** («Demo SAVA Stock»): marca propia (vino y oro), catálogo de un estanco con precios de ejemplo
 y 30 días de ventas simuladas que se renuevan solas cada día.
 
 Es una copia para mostrar a posibles clientes: no contiene datos, nombres ni marcas de ningún cliente

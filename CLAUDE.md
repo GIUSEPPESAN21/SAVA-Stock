@@ -1,6 +1,6 @@
 # Reglas de este repositorio (Demo de SAVA Stock)
 
-Demo pública con un negocio FICTICIO («Estanco Demo»). Nunca nombres, marcas, precios ni datos de
+Demo pública con un negocio FICTICIO («Demo SAVA Stock»). Nunca nombres, marcas, precios ni datos de
 clientes reales. La marca vino/oro es de ejemplo.
 
 

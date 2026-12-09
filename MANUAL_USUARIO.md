@@ -1,4 +1,4 @@
-# Manual de uso · Estanco Demo
+# Manual de uso · Demo SAVA Stock
 
 ## Vender
 1. Escanee el código de barras (se agrega 1 unidad sola) o escriba parte del nombre: «aguila lata», «antioqueño media».

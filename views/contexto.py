@@ -87,7 +87,7 @@ def _mantener_demo(store: Store, cfg: dict[str, str]) -> dict[str, str]:
         if store.tabla(schema.PRODUCTOS).empty or demo.necesita_renovar(cfg, hoy):
             try:
                 with st.spinner("Preparando la demostración de hoy…"):
-                    demo.cargar_demo(store)
+                    demo.cargar_demo(store, forzar_negocio=True)
             except (ConflictoError, BaseNoDisponibleError):
                 return cfg
         return cfg_mod.leer(store)

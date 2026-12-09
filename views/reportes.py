@@ -8,7 +8,7 @@ import streamlit as st
 
 from core import analisis, ia, reporte_pdf, schema
 from core.timeutil import hora_colombiana, local_date, now_utc
-from views.contexto import Ctx, con_pesos, cop, pedido, secreto
+from views.contexto import Ctx, con_pesos, cop, inventario, pedido, secreto
 from views.ui import encabezado
 
 _PRIMARIO = "#8E1B3A"
@@ -44,8 +44,52 @@ def _barras(df, x, y, titulo, horizontal=False):
     return fig
 
 
+def _analisis_avanzado(ctx: Ctx, r: dict, hoy: date, desde: date, hasta: date) -> None:
+    """Lo que SAVA Stock agrega sobre Basic: comparativo, análisis ABC y productos quietos."""
+    st.subheader("Análisis avanzado", anchor=False)
+    t1, t2, t3 = st.tabs(["Frente al periodo anterior", "Productos A-B-C", "Productos quietos"])
+    with t1:
+        ant_desde, ant_hasta = analisis.periodo_anterior(desde, hasta)
+        comp = analisis.comparativo(r["k"], r["anterior"])
+        comp_txt = comp.assign(**{
+            col: [cop(x) if p else f"{int(x):,}".replace(",", ".") for x, p in zip(comp[col], comp["en_pesos"], strict=True)]
+            for col in ("actual", "anterior", "diferencia")
+        })
+        st.dataframe(comp_txt.drop(columns="en_pesos"), hide_index=True, width="stretch",
+                     column_config={"indicador": "Indicador", "actual": f"{desde:%d/%m} a {hasta:%d/%m}",
+                                    "anterior": f"{ant_desde:%d/%m} a {ant_hasta:%d/%m}",
+                                    "diferencia": "Diferencia", "variacion": "Cambio"})
+    with t2:
+        abc = r["abc"]
+        st.caption("Clase A: pocos productos que hacen el 80 % de las ventas; nunca deben faltar. "
+                   "Clase C: poco movimiento; revise si vale la pena tenerlos.")
+        st.dataframe(con_pesos(analisis.resumen_abc(abc), "ventas"), hide_index=True, width="stretch",
+                     column_config={"clase": "Clase", "que_es": "Qué son", "productos": "Productos",
+                                    "ventas": "Ventas", "participacion": "Parte de las ventas"})
+        st.dataframe(con_pesos(abc, "ventas"), hide_index=True, width="stretch", height=300,
+                     column_config={"sku": "Código", "nombre": "Producto", "ventas": "Ventas", "unidades": "Unidades",
+                                    "participacion": "Parte", "clase": "Clase"})
+    with t3:
+        dias = st.segmented_control("Sin ventas en los últimos", [15, 30, 60], default=30,
+                                    format_func=lambda d: f"{d} días", key="dias_quietos") or 30
+        quietos = ctx.store.memo(
+            f"quietos_{hoy}_{dias}",
+            lambda: analisis.productos_quietos(inventario(ctx), ctx.store.tabla(schema.VENTAS),
+                                               ctx.store.tabla(schema.VENTA_ITEMS), hoy, dias),
+        )
+        if quietos.empty:
+            st.success(f"Todo lo que hay en bodega se vendió en los últimos {dias} días.")
+        else:
+            st.metric("Plata quieta en bodega (al costo)", cop(int(quietos["valor_costo"].sum())),
+                      help=f"{len(quietos)} productos con existencias y sin ventas en {dias} días.")
+            st.dataframe(con_pesos(quietos, "valor_costo"), hide_index=True, width="stretch",
+                         column_config={"sku": "Código", "nombre": "Producto", "presentacion": "Presentación",
+                                        "stock": "Hay", "valor_costo": "Valor al costo",
+                                        "ultima_venta": st.column_config.TextColumn("Última venta")})
+
+
 def render(ctx: Ctx) -> None:
-    encabezado("Reportes e IA", "Cómo va el negocio, en números y en palabras")
+    encabezado("Reportes e IA", "Comparativos, análisis A-B-C, productos quietos y resumen con IA")
     ahora = now_utc()
     hoy = local_date(ahora)
     rango = _rango(hoy)
@@ -56,7 +100,9 @@ def render(ctx: Ctx) -> None:
     productos = ctx.store.tabla(schema.PRODUCTOS)
 
     def calcular():
-        v, i = analisis.filtrar(ctx.store.tabla(schema.VENTAS), ctx.store.tabla(schema.VENTA_ITEMS), desde, hasta)
+        ventas, items = ctx.store.tabla(schema.VENTAS), ctx.store.tabla(schema.VENTA_ITEMS)
+        v, i = analisis.filtrar(ventas, items, desde, hasta)
+        v_ant, i_ant = analisis.filtrar(ventas, items, *analisis.periodo_anterior(desde, hasta))
         horas = analisis.por_hora(v)
         dias = analisis.por_dia(v)
         return {
@@ -66,17 +112,23 @@ def render(ctx: Ctx) -> None:
             "cats": analisis.por_categoria(i, productos),
             "top": analisis.top_productos(i, 10),
             "medios": analisis.por_medio(v),
+            "anterior": analisis.kpis(v_ant, i_ant),
+            "abc": analisis.clasificacion_abc(i),
         }
 
     r = ctx.store.memo(f"reporte_{desde}_{hasta}", calcular)
-    k = r["k"]
+    k, ka = r["k"], r["anterior"]
     c = st.columns([1.35, 1.35, 1, 1])
-    c[0].metric("Ventas", cop(k.ventas), delta=f"{k.num_ventas} ventas · {k.unidades} unidades", delta_color="off",
-                delta_arrow="off", border=True)
-    c[1].metric("Utilidad bruta", cop(k.utilidad_bruta), delta=f"margen {k.margen}", delta_color="off",
-                delta_arrow="off", border=True)
-    c[2].metric("Ticket promedio", cop(k.ticket_promedio), border=True)
+    c[0].metric("Ventas", cop(k.ventas), delta=analisis.variacion(k.ventas, ka.ventas), border=True,
+                help=f"{k.num_ventas} ventas · {k.unidades} unidades")
+    c[1].metric("Utilidad bruta", cop(k.utilidad_bruta),
+                delta=analisis.variacion(k.utilidad_bruta, ka.utilidad_bruta), border=True,
+                help=f"Margen {k.margen}")
+    c[2].metric("Ticket promedio", cop(k.ticket_promedio),
+                delta=analisis.variacion(k.ticket_promedio, ka.ticket_promedio), border=True)
     c[3].metric("Descuentos dados", cop(k.descuentos), border=True)
+    st.caption(f"Margen {k.margen} · {k.num_ventas} ventas · {k.unidades} unidades. Las flechas comparan con los "
+               f"{(hasta - desde).days + 1} días anteriores.")
 
     if k.num_ventas == 0:
         st.info("No hay ventas en este periodo.")
@@ -98,6 +150,8 @@ def render(ctx: Ctx) -> None:
     st.dataframe(con_pesos(top, "ventas", "utilidad"), hide_index=True, width="stretch",
                  column_config={"sku": "Código", "nombre": "Producto", "unidades": "Unidades", "ventas": "Ventas",
                                 "utilidad": "Utilidad"})
+
+    _analisis_avanzado(ctx, r, hoy, desde, hasta)
 
     ped = pedido(ctx)
     resumen = analisis.resumen_local(k, top, horas, ped, desde, hasta)
@@ -124,7 +178,7 @@ def render(ctx: Ctx) -> None:
             st.markdown(resumen)
 
     texto_final = texto_ia or resumen
-    negocio = ctx.cfg.get("negocio.nombre", "Estanco")
+    negocio = ctx.cfg.get("negocio.nombre", "Mi negocio")
     st.download_button(
         "Descargar informe en PDF",
         lambda: reporte_pdf.generar(negocio, desde, hasta, k, top, cats, medios, ped, texto_final,
