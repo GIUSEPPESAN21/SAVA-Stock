@@ -1,0 +1,39 @@
+# Marca FICTICIA de la demo «Estanco Demo» (SAVA Stock): vino, crema y oro.
+# Muestra cómo se ve el programa con la marca propia de un negocio.
+# El vino (#8E1B3A) es el primario y el oro (#E8B04B) solo va sobre fondo oscuro.
+[theme]
+base = "light"
+primaryColor = "#8E1B3A"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#FBF1F3"
+textColor = "#1C1417"
+linkColor = "#8E1B3A"
+baseRadius = "12px"
+buttonRadius = "12px"
+baseFontSize = 19
+headingFontSizes = ["2.2rem", "1.55rem", "1.3rem"]
+headingFontWeights = [800, 700, 700]
+showWidgetBorder = true
+metricValueFontSize = "1.9rem"
+metricValueFontWeight = 700
+dataframeHeaderBackgroundColor = "#1C1417"
+dataframeHeaderTextColor = "#F8E3C4"
+chartCategoricalColors = ["#8E1B3A", "#1C1417", "#E8B04B", "#6B6B6B", "#C9787F", "#3D3D3D"]
+
+[theme.sidebar]
+backgroundColor = "#1C1417"
+secondaryBackgroundColor = "#262626"
+textColor = "#F8E3C4"
+primaryColor = "#E8B04B"
+linkColor = "#E8B04B"
+
+[server]
+enableXsrfProtection = true
+maxUploadSize = 10
+
+[browser]
+gatherUsageStats = false
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"

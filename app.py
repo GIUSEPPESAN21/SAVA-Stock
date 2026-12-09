@@ -1,0 +1,88 @@
+"""Demo de SAVA Stock (negocio ficticio «Estanco Demo»). Solo enrutado, sesión y acceso."""
+from __future__ import annotations
+
+import streamlit as st
+
+from core import auth
+from views import ajustes, caja, inicio, inventario, reportes, vender, ventas
+from views.contexto import es_demo_publica, estado_guardado, hay_nube, obtener_ctx, secreto
+from views.ui import SAVA, encabezado, enlace_whatsapp, estilos, sello_sava
+
+st.set_page_config(page_title="Demo SAVA Stock · SAVA Software", page_icon=":material/liquor:", layout="wide")
+estilos()
+
+
+def _login(nombre: str) -> None:
+    _, centro, _ = st.columns([1, 1.3, 1])
+    with centro:
+        st.write("")
+        encabezado(nombre, "Inventario y ventas · SAVA Stock")
+        configurada = secreto("APP_PASSWORD")
+        if not configurada and not hay_nube():
+            configurada = "demo"
+            st.info("Modo demostración sin base en la nube. Clave: **demo**")
+        elif es_demo_publica() and configurada:
+            st.info(f"**Demo pública de SAVA Stock.** Clave: **{configurada}**  \nPruebe vender, revisar el "
+                    "inventario y ver los reportes. El negocio y los datos son ficticios.", icon=":material/science:")
+        if not configurada:
+            st.error("Falta APP_PASSWORD en los secrets de Streamlit. Ver DEPLOY.md.")
+            st.link_button("Pedir ayuda a SAVA por WhatsApp", enlace_whatsapp("Hola SAVA, la demo de SAVA Stock no abre."),
+                           icon=":material/support_agent:")
+            st.stop()
+        fallidos = st.session_state.get("intentos_fallidos", 0)
+        if auth.bloqueado(fallidos):
+            st.error("Demasiados intentos fallidos. Cierre esta pestaña y vuelva a intentarlo más tarde.")
+            st.stop()
+        with st.form("login"):
+            clave = st.text_input("Clave", type="password")
+            if st.form_submit_button("Entrar", type="primary", width="stretch"):
+                if auth.clave_valida(clave, configurada):
+                    st.session_state["autenticado"] = True
+                    st.session_state["intentos_fallidos"] = 0
+                    st.rerun()
+                st.session_state["intentos_fallidos"] = fallidos + 1
+                st.error("Clave incorrecta.")
+        st.caption(f"¿Problemas para entrar? Soporte por WhatsApp {SAVA['whatsapp_txt']}.")
+
+
+def main() -> None:
+    ctx = obtener_ctx()
+    nombre = ctx.cfg.get("negocio.nombre", "Estanco Demo")
+    if not st.session_state.get("autenticado"):
+        _login(nombre)
+        return
+
+    st.logo("assets/logo.svg", size="large", icon_image="assets/icono.svg")
+    with st.sidebar:
+        st.caption(f"{nombre} · {ctx.cfg.get('negocio.ciudad', '')}")
+        if ctx.es_demo:
+            st.warning("Datos de demostración", icon=":material/science:")
+        if ctx.demo_publica:
+            st.link_button("Quiero SAVA Stock para mi negocio",
+                           enlace_whatsapp("Hola SAVA, vi la demo de SAVA Stock y quiero cotizarlo para mi negocio. "
+                                           "Mi negocio y ciudad: "),
+                           icon=":material/storefront:", type="primary", width="stretch")
+        if not ctx.en_la_nube:
+            st.caption("Sin base en la nube: los cambios se pierden al reiniciar.")
+        estado_guardado(ctx)
+
+    paginas = [
+        st.Page(lambda: inicio.render(ctx), title="Hoy", icon=":material/today:", url_path="hoy", default=True),
+        st.Page(lambda: vender.render(ctx), title="Vender", icon=":material/point_of_sale:", url_path="vender"),
+        st.Page(lambda: inventario.render(ctx), title="Inventario", icon=":material/inventory_2:", url_path="inventario"),
+        st.Page(lambda: ventas.render(ctx), title="Ventas", icon=":material/receipt_long:", url_path="ventas"),
+        st.Page(lambda: caja.render(ctx), title="Cuadre de caja", icon=":material/payments:", url_path="caja"),
+        st.Page(lambda: reportes.render(ctx), title="Reportes e IA", icon=":material/insights:", url_path="reportes"),
+        st.Page(lambda: ajustes.render(ctx), title="Ajustes", icon=":material/settings:", url_path="ajustes"),
+    ]
+    nav = st.navigation(paginas)
+    with st.sidebar:
+        st.divider()
+        if st.button("Salir", icon=":material/logout:", width="stretch"):
+            st.session_state.clear()
+            st.rerun()
+        sello_sava(fondo_oscuro=True)
+    nav.run()
+
+
+main()
