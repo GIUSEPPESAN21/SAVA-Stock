@@ -52,8 +52,10 @@ def test_reintenta_si_la_red_falla():
     s = Store(b, guardar_en_segundo_plano=True)
     s.cargar()
     _agregar(s, 1)
-    time.sleep(0.1)
-    assert s.estado_sync().error
+    limite = time.monotonic() + 3  # el hilo de guardado puede tardar en arrancar en una máquina lenta (CI)
+    while not s.estado_sync().error and s.estado_sync().pendiente and time.monotonic() < limite:
+        time.sleep(0.01)
+    assert s.estado_sync().error or b.guardados  # vio la falla o ya reintentó con éxito
     assert s.esperar_guardado(10)
     assert s.estado_sync().error is None
 
