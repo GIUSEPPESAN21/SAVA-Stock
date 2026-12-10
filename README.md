@@ -1,5 +1,7 @@
 # SAVA Stock · Demo
 
+**▶ Abrir la demo en línea: [sava-stock.streamlit.app](https://sava-stock.streamlit.app)** · Clave de la demo: la que muestra la pantalla de acceso.
+
 Demostración pública del plan **SAVA Stock · suscripción** de **SAVA Software**, con un negocio
 **ficticio** («Demo SAVA Stock»): marca propia (vino y oro), catálogo de un estanco con precios de ejemplo
 y 30 días de ventas simuladas que se renuevan solas cada día.

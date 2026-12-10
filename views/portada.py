@@ -99,11 +99,22 @@ def _indice_plan() -> int:
     return nombres.index(sava.PRODUCTO) if sava.PRODUCTO in nombres else 0
 
 
+def _nivel_html(i: int) -> str:
+    """Barra de nivel del plan. La portada nunca se cae por ella: si falta el dato, no se pinta."""
+    try:
+        tiene, total = sava.nivel_plan(i)
+    except Exception:  # p. ej. un servidor con una versión vieja de core.sava en memoria
+        return ""
+    if not total:
+        return ""
+    return (f"<div class='sp-nivel'><div class='sp-barra'><span style='width:{round(tiene * 100 / total)}%'></span></div>"
+            f"<small>{tiene} de {total} funciones y servicios de SAVA</small></div>")
+
+
 def hero_html(logo_sava_blanco: Path) -> str:
     """Panel izquierdo: SAVA, el plan de este programa y lo que trae."""
     i = _indice_plan()
     plan = sava.PLANES[i]
-    tiene, total = sava.nivel_plan(i)
     puntos = "".join(f"<li>{escape(x)}</li>" for x in plan.incluye[:6])
     return (
         "<div class='sp-hero'>"
@@ -112,9 +123,8 @@ def hero_html(logo_sava_blanco: Path) -> str:
         f"<h1>{escape(sava.PRODUCTO)}<br><span>Tu negocio, bajo control.</span></h1>"
         f"<p>{escape(plan.para_quien)}</p>"
         f"<ul>{puntos}</ul>"
-        f"<div class='sp-nivel'><div class='sp-barra'><span style='width:{round(tiene * 100 / total)}%'></span></div>"
-        f"<small>{tiene} de {total} funciones y servicios de SAVA</small></div>"
-        "</div>"
+        + _nivel_html(i)
+        + "</div>"
     )
 
 
@@ -128,7 +138,12 @@ def portada(logo_sava_blanco: Path, negocio: str, pie: bool = True) -> Iterator[
     with st.container(key="sp_portada"):
         izq, der = st.columns(2, gap="large", vertical_alignment="center")
         with izq:
-            st.html(hero_html(logo_sava_blanco))
+            try:
+                hero = hero_html(logo_sava_blanco)
+            except Exception:  # la portada nunca impide entrar al programa
+                hero = (f"<div class='sp-hero'><img src='{_logo(logo_sava_blanco)}' alt='SAVA Software'>"
+                        f"<h1>{escape(sava.PRODUCTO)}<br><span>Tu negocio, bajo control.</span></h1></div>")
+            st.html(hero)
         with der, st.container(key="sp_login"):
             st.html(f"<span class='sp-sello'>{escape(sava.PRODUCTO)} · Acceso seguro</span>")
             st.subheader(negocio, anchor=False)

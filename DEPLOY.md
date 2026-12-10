@@ -73,3 +73,9 @@ empresa, o alojar la app fuera de Community Cloud (con costo mensual).
 Community Cloud duerme las apps sin visitas. Para clientes con SAVA Care,
 agregar la URL al robot que mantiene activas las apps de SAVA
 (`tools/despertar_apps.py` en el repositorio `sava-web`).
+
+## Después de cada actualización
+
+Streamlit Cloud trae el código nuevo, pero puede seguir usando en memoria la versión vieja de los módulos ya
+cargados (por ejemplo `core/sava.py`). Después de subir cambios a `main`, abra la app → **Manage app** → **⋮** →
+**Reboot app**, y revise la pantalla de acceso y una pantalla interna.
