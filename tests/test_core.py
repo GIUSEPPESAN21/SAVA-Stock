@@ -419,3 +419,17 @@ def test_carga_masiva_todo_o_nada(store):
     assert len(store.tabla(schema.PRODUCTOS)) == 2
     with pytest.raises(InventarioError):
         crear_productos_lote(store, [])
+
+
+def test_faltantes_suma_unidades_y_paquetes(store_con_productos):
+    from core.ventas import cotizar, faltantes
+
+    prods = store_con_productos.tabla(schema.PRODUCTOS)
+    items = [ItemCarrito("ED-0001", "unidad", 1), ItemCarrito("ED-0001", "paquete", 5), ItemCarrito("ED-0002", "unidad", 2)]
+    lineas = cotizar(prods, items)
+    f = faltantes(lineas, {"ED-0001": 30, "ED-0002": 5})
+    assert list(f) == ["ED-0001"]
+    nombre, pide, hay = f["ED-0001"]
+    assert (pide, hay) == (31, 30) and nombre
+    assert faltantes(lineas, {"ED-0001": 31, "ED-0002": 2}) == {}
+    assert set(faltantes(lineas, {})) == {"ED-0001", "ED-0002"}

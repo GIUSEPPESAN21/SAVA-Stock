@@ -6,8 +6,8 @@ from pathlib import Path
 import streamlit as st
 
 from core import auth
-from views import ajustes, caja, inicio, inventario, portada, reportes, sava_info, vender, ventas
-from views.contexto import es_demo_publica, estado_guardado, hay_nube, obtener_ctx, secreto
+from views import ajustes, caja, centro, inicio, inventario, portada, reportes, sava_info, vender, ventas
+from views.contexto import es_demo_publica, estado_guardado, hay_nube, obtener_ctx, salir, secreto
 from views.ui import enlace_whatsapp, estilos, sello_sava
 
 st.set_page_config(page_title="Demo SAVA Stock · SAVA Software", page_icon=":material/liquor:", layout="wide")
@@ -69,25 +69,41 @@ def main() -> None:
             st.caption("Sin base en la nube: los cambios se pierden al reiniciar.")
         estado_guardado(ctx)
 
-    paginas = [
-        st.Page(lambda: inicio.render(ctx), title="Hoy", icon=":material/today:", url_path="hoy", default=True),
-        st.Page(lambda: vender.render(ctx), title="Vender", icon=":material/point_of_sale:", url_path="vender"),
-        st.Page(lambda: inventario.render(ctx), title="Inventario", icon=":material/inventory_2:", url_path="inventario"),
-        st.Page(lambda: ventas.render(ctx), title="Ventas", icon=":material/receipt_long:", url_path="ventas"),
-        st.Page(lambda: caja.render(ctx), title="Cuadre de caja", icon=":material/payments:", url_path="caja"),
-        st.Page(lambda: reportes.render(ctx), title="Reportes e IA", icon=":material/insights:", url_path="reportes"),
-        st.Page(lambda: ajustes.render(ctx), title="Ajustes", icon=":material/settings:", url_path="ajustes"),
-        st.Page(lambda: sava_info.render(nombre, _LOGO_SAVA, acento="#8E1B3A"), title="Conozca SAVA",
-                icon=":material/rocket_launch:", url_path="sava"),
-    ]
+    paginas = {
+        "Día a día": [
+            st.Page(lambda: inicio.render(ctx), title="Hoy", icon=":material/today:", url_path="hoy", default=True),
+            st.Page(lambda: vender.render(ctx), title="Vender", icon=":material/point_of_sale:", url_path="vender"),
+            st.Page(lambda: ventas.render(ctx), title="Ventas", icon=":material/receipt_long:", url_path="ventas"),
+            st.Page(lambda: caja.render(ctx), title="Cuadre de caja", icon=":material/payments:", url_path="caja"),
+        ],
+        "Inventario profesional": [
+            st.Page(lambda: inventario.render(ctx), title="Inventario", icon=":material/inventory_2:",
+                    url_path="inventario"),
+            st.Page(lambda: centro.render(ctx), title="Centro de inventario", icon=":material/monitor_heart:",
+                    url_path="centro"),
+            st.Page(lambda: reportes.render(ctx), title="Reportes e IA", icon=":material/insights:", url_path="reportes"),
+        ],
+        "Programa": [
+            st.Page(lambda: ajustes.render(ctx), title="Ajustes", icon=":material/settings:", url_path="ajustes"),
+            st.Page(lambda: sava_info.render(nombre, _LOGO_SAVA, acento="#8E1B3A"), title="Conozca SAVA",
+                    icon=":material/rocket_launch:", url_path="sava"),
+        ],
+    }
     nav = st.navigation(paginas)
     with st.sidebar:
         st.divider()
         if st.button("Salir", icon=":material/logout:", width="stretch"):
-            st.session_state.clear()
-            st.rerun()
+            salir(ctx)
         sello_sava(fondo_oscuro=True)
-    nav.run()
+    try:
+        nav.run()
+    except Exception as exc:  # noqa: BLE001 - cualquier falla inesperada: mensaje amable y soporte directo
+        st.error("Algo salió mal en esta pantalla. Sus datos están a salvo. Avísenos y lo revisamos.",
+                 icon=":material/error:")
+        st.link_button("Reportar la falla a SAVA por WhatsApp",
+                       enlace_whatsapp(f"Hola SAVA, falla en SAVA Stock ({nombre}). Pantalla: {nav.title}. "
+                                       f"Detalle: {type(exc).__name__}: {str(exc)[:300]}"),
+                       icon=":material/support_agent:")
 
 
 main()

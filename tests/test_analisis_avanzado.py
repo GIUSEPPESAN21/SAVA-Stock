@@ -98,3 +98,11 @@ def test_niveles_de_plan_crecen():
     basic, stock, licencia = (sava.nivel_plan(i) for i in range(3))
     assert basic[0] < stock[0] < licencia[0] == licencia[1]
     assert len({len(f) for f in sava.COMPARATIVO}) == 1
+
+
+def test_ventajas_de_stock_sobre_basic():
+    from core import sava
+
+    extra = sava.ventajas(0, 1)
+    assert "Kardex por producto (historia con saldo)" in extra and "Resumen del negocio con IA" in extra
+    assert sava.ventajas(1, 1) == []
