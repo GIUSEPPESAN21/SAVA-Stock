@@ -288,13 +288,15 @@ def aplicar_precios(store: Store, plan: pd.DataFrame) -> int:
 
 # ---------------------------------------------------------------- pedido al proveedor
 def texto_pedido(pedido: pd.DataFrame, negocio: str, hoy: date, proveedor: str = "") -> str:
-    """Pedido listo para copiar y pegar en WhatsApp. Por paquete cuando el producto viene por paquete."""
+    """Pedido listo para copiar y pegar en WhatsApp.
+
+    Siempre dice las unidades que hacen falta (con eso se calcula el total) y, si el producto viene por paquete,
+    cuántos paquetes completos hay que comprar para cubrirlas.
+    """
     saludo = f"Hola {limpiar(proveedor, 60)}," if limpiar(proveedor, 60) else "Hola,"
     lineas = [saludo, f"este es el pedido de {limpiar(negocio, 80) or 'mi negocio'} del {hoy:%d/%m/%Y}:", ""]
     for r in pedido.itertuples():
-        if int(r.pedir_paquetes) > 0:
-            lineas.append(f"• {int(r.pedir_paquetes)} paq. de {r.nombre}")
-        else:
-            lineas.append(f"• {int(r.pedir_unidades)} und. de {r.nombre}")
+        paquetes = f" ({int(r.pedir_paquetes)} paq.)" if int(r.pedir_paquetes) > 0 else ""
+        lineas.append(f"• {int(r.pedir_unidades)} und. de {r.nombre}{paquetes}")
     lineas += ["", f"Total aproximado a costo: {format_cop(int(pedido['costo_estimado'].sum()))}.", "Gracias."]
     return "\n".join(lineas)

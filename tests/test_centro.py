@@ -204,7 +204,7 @@ def test_texto_pedido():
     ])
     t = centro.texto_pedido(ped, "Demo SAVA Stock", HOY, proveedor="Distribuidora")
     assert t.startswith("Hola Distribuidora,")
-    assert "05/12/2026" in t and "• 2 paq. de Águila · Lata 330 ml" in t and "• 3 und. de Ron · Botella" in t
+    assert "05/12/2026" in t and "• 10 und. de Águila · Lata 330 ml (2 paq.)" in t and "• 3 und. de Ron · Botella" in t
     assert "$ 114.000" in t
     assert centro.texto_pedido(ped, "", HOY).startswith("Hola,\neste es el pedido de mi negocio")
 
