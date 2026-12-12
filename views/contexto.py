@@ -11,7 +11,7 @@ from core import demo, schema
 from core.inventario import pedido_sugerido, stock_por_sku, tabla_inventario
 from core.money import format_cop
 from core.storage import BaseNoDisponibleError, ConflictoError, GitHubBackend, MemoryBackend, Store
-from core.timeutil import local_date, now_utc
+from core.timeutil import hora_colombiana, local_date, now_utc, parse_iso_utc
 
 
 @dataclass
@@ -168,4 +168,21 @@ def _indicador(store: Store) -> None:
     elif e.pendiente:
         st.caption(":material/cloud_upload: Guardando en la nube…")
     else:
-        st.caption(":material/cloud_done: Todo guardado en la nube")
+        hora = ""
+        if e.ultimo_guardado_utc:
+            hora = " · " + hora_colombiana(parse_iso_utc(e.ultimo_guardado_utc)).split(" ", 1)[1]
+        st.caption(f":material/cloud_done: Todo guardado en la nube{hora}")
+
+
+def salir(ctx: Ctx) -> None:
+    """Cierra la sesión sin perder nada: si hay cambios en camino a la nube, espera a que lleguen."""
+    if ctx.en_la_nube and ctx.store.estado_sync().pendiente:
+        with st.spinner("Terminando de guardar en la nube antes de salir…"):
+            listo = ctx.store.esperar_guardado(timeout=20)
+        if not listo and not st.session_state.get("salir_sin_esperar"):
+            st.session_state["salir_sin_esperar"] = True
+            st.warning("Todavía hay cambios subiendo a la nube. Espere un momento y toque «Salir» otra vez. "
+                       "Los cambios no se pierden: el programa los sigue subiendo solo.", icon=":material/cloud_upload:")
+            return
+    st.session_state.clear()
+    st.rerun()

@@ -81,6 +81,29 @@ def cotizar(productos: pd.DataFrame, items: list[ItemCarrito]) -> list[Linea]:
     return lineas
 
 
+def faltantes(lineas: list[Linea], stock: dict[str, int]) -> dict[str, tuple[str, int, int]]:
+    """Productos de la cuenta que piden más unidades de las que hay: {sku: (nombre, pide, hay)}.
+
+    Suma las líneas del mismo producto (por unidad y por paquete). La pantalla Vender lo usa para avisar
+    antes de cobrar; `registrar_venta` lo vuelve a revisar dentro de la transacción.
+    """
+    por_sku = unidades_por_sku(lineas)
+    out = {}
+    for sku, unidades in por_sku.items():
+        hay = stock.get(sku, 0)
+        if unidades > hay:
+            out[sku] = (next(linea.nombre for linea in lineas if linea.sku == sku), unidades, hay)
+    return out
+
+
+def unidades_por_sku(lineas: list[Linea]) -> dict[str, int]:
+    """Unidades totales por producto (suma las líneas por unidad y por paquete)."""
+    por_sku: dict[str, int] = {}
+    for linea in lineas:
+        por_sku[linea.sku] = por_sku.get(linea.sku, 0) + linea.unidades
+    return por_sku
+
+
 def registrar_venta(
     store: Store,
     items: list[ItemCarrito],
@@ -121,15 +144,9 @@ def registrar_venta(
         else:
             recibido, cambio = total, 0
 
-        stock = stock_por_sku(tx.tabla(schema.MOVIMIENTOS))
-        por_sku: dict[str, int] = {}
-        for linea in lineas:
-            por_sku[linea.sku] = por_sku.get(linea.sku, 0) + linea.unidades
-        for sku, unidades in por_sku.items():
-            disponible = stock.get(sku, 0)
-            if unidades > disponible:
-                nombre = next(linea.nombre for linea in lineas if linea.sku == sku)
-                raise VentaError(f"No hay stock suficiente de «{nombre}»: pide {unidades}, hay {disponible}.")
+        por_sku = unidades_por_sku(lineas)
+        for nombre, unidades, disponible in faltantes(lineas, stock_por_sku(tx.tabla(schema.MOVIMIENTOS))).values():
+            raise VentaError(f"No hay stock suficiente de «{nombre}»: pide {unidades}, hay {disponible}.")
 
         venta_id = tx.siguiente_id(schema.VENTAS)
         local = ahora.astimezone(BOGOTA)

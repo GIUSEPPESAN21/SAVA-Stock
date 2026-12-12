@@ -121,9 +121,10 @@ PLANES: tuple[Plan, ...] = (
         "SAVA Stock", "El más elegido",
         "Negocios de hasta 10 personas que quieren su marca y entender sus números.",
         "Suscripción en 1 o 2 pagos, con SAVA Care por 6 meses",
-        ("Todo lo de Basic, con su logo y colores", "Catálogo, campos y flujos a la medida",
-         "Resumen del negocio con IA", "Comparativo contra el periodo anterior",
-         "Análisis A-B-C y productos quietos", "Ventas en Excel, producto por producto"),
+        ("Todo lo de Basic, con su logo y colores", "Centro de inventario: cuántos días le alcanza cada producto",
+         "Kardex, toma de inventario y precios por categoría", "Resumen del negocio con IA",
+         "Comparativo, análisis A-B-C y productos quietos", "Pedido al proveedor listo para WhatsApp",
+         "Catálogo, campos y flujos a la medida", "Ventas en Excel, producto por producto"),
     ),
     Plan(
         "SAVA Stock Licencia", "Todo incluido",
@@ -147,6 +148,11 @@ COMPARATIVO: tuple[tuple[str, str, str, str], ...] = (
     ("Comparativo contra el periodo anterior", "no", "si", "si"),
     ("Productos quietos (plata parada en bodega)", "no", "si", "si"),
     ("Ventas en Excel, producto por producto", "no", "si", "si"),
+    ("Centro de inventario: días que alcanza cada producto y fecha en que se agota", "no", "si", "si"),
+    ("Kardex por producto (historia con saldo)", "no", "si", "si"),
+    ("Toma de inventario completa en un solo paso", "no", "si", "si"),
+    ("Cambio de precios por categoría con vista previa", "no", "si", "si"),
+    ("Pedido al proveedor listo para WhatsApp", "no", "si", "si"),
     ("Usuarios por rol con clave propia y trazabilidad", "no", "no", "si"),
     ("Devoluciones y cambios de productos", "no", "no", "si"),
     ("Etiquetas de precio con código de barras", "no", "no", "si"),
@@ -160,6 +166,11 @@ COMPARATIVO: tuple[tuple[str, str, str, str], ...] = (
     ("Tamaño del equipo", "Pequeño", "Hasta 10 personas", "Más de 10 personas"),
 )
 
+
+
+def ventajas(de: int = 0, a: int = 1) -> list[str]:
+    """Funciones que el plan `a` tiene y el plan `de` no (0 Basic, 1 Stock, 2 Licencia), en el orden del comparativo."""
+    return [f[0] for f in COMPARATIVO if f[1 + a] == "si" and f[1 + de] == "no"]
 
 
 def _incluido(valor: str) -> bool:

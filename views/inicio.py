@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import streamlit as st
 
-from core import analisis, caja, demo, schema
+from core import analisis, caja, centro, demo, schema
 from core.timeutil import hora_colombiana, local_date, now_utc
 from views.contexto import Ctx, con_pesos, cop, ejecutar, inventario, pedido
 from views.ui import encabezado
@@ -73,11 +73,19 @@ def render(ctx: Ctx) -> None:
         )
     with der:
         st.subheader("Alertas de inventario", anchor=False)
-        a1, a2 = st.columns(2)
+        salud = ctx.store.memo(f"salud_{hoy}_30", lambda: centro.salud_inventario(
+            productos, ctx.store.tabla(schema.MOVIMIENTOS), hoy, 30))
+        pronto = salud[salud["alerta"] == "Se agota pronto"]
+        a1, a2, a3 = st.columns(3)
         a1.metric("Agotados", len(agotados), border=True)
         a2.metric("Bajo el mínimo", len(bajos), border=True)
+        a3.metric(f"Se agotan en {centro.DIAS_RIESGO} días", len(pronto), border=True,
+                  help="Según el ritmo de venta de los últimos 30 días (Centro de inventario).")
         if not agotados.empty:
             st.error("Agotados: " + ", ".join(agotados["nombre"] + " · " + agotados["presentacion"]))
+        if not pronto.empty:
+            st.warning("Se agotan pronto: " + ", ".join(
+                f"{r.nombre} (el {r.se_agota[8:10]}/{r.se_agota[5:7]})" for r in pronto.head(5).itertuples()))
         st.subheader("Qué pedir", anchor=False)
         if pedido_df.empty:
             st.success("Todo está por encima del mínimo.")

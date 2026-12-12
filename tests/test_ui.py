@@ -46,7 +46,7 @@ def test_login():
     assert not any(t.label == "Clave" for t in at.text_input)  # ya no está el formulario de acceso
 
 
-@pytest.mark.parametrize("modulo", ["inicio", "vender", "inventario", "ventas", "caja", "reportes", "ajustes"])
+@pytest.mark.parametrize("modulo", ["inicio", "vender", "inventario", "centro", "ventas", "caja", "reportes", "ajustes"])
 def test_cada_pantalla_carga(modulo):
     _vista(modulo)
 
@@ -63,3 +63,38 @@ def test_venta_completa_desde_la_interfaz():
     assert not at.exception, at.exception
     assert at.session_state["ultima_venta"]["total"] == 52000
     assert any("Venta V-" in s.value for s in at.success)
+
+
+def test_centro_de_inventario_kardex_y_precios():
+    at = _vista("centro")
+    assert any("Salud del inventario" in m.label for m in at.metric)
+    at.selectbox(key="centro_kardex").select_index(0).run()
+    assert not at.exception
+    assert any(m.label == "Saldo actual" for m in at.metric)
+    at.text_input(key="precios_pct").input("8").run()
+    assert not at.exception
+    assert any(m.label == "Productos que cambian" for m in at.metric)
+    at.text_input(key="precios_pct").input("no es número").run()
+    assert not at.exception
+    assert any("porcentaje" in e.value for e in at.error)
+
+
+def test_centro_pedido_al_proveedor_genera_texto():
+    at = _vista("centro")
+    at.text_input(key="ped_prov").input("Distribuidora").run()
+    assert not at.exception
+    assert any("Hola Distribuidora," in c.value for c in at.code)
+
+
+def test_salir_vuelve_al_acceso():
+    at = AppTest.from_file(APP, default_timeout=90)
+    at.run()
+    at.text_input[0].input("demo")
+    at.button[0].click()
+    at.run()
+    salir = [b for b in at.button if b.label == "Salir"]
+    assert salir
+    salir[0].click()
+    at.run()
+    assert not at.exception
+    assert any(t.label == "Clave" for t in at.text_input)

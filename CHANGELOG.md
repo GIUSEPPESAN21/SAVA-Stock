@@ -1,5 +1,20 @@
 # Cambios
 
+## 1.2.0 · 12-dic-2026
+- **Centro de inventario** (exclusivo de SAVA Stock), en el nuevo grupo «Inventario profesional» del menú:
+  - Salud del inventario: puntaje de 0 a 100, días de cobertura por producto, qué se agota en 7 días, sobrestock
+    (más de 90 días de inventario), productos que se venden a pérdida o con margen bajo (menos de 15 %) y Excel.
+  - Kardex por producto: cada entrada, venta, anulación y ajuste con el saldo acumulado y su gráfica.
+  - Toma de inventario: se escribe lo contado y el programa crea los ajustes en una sola operación.
+  - Precios por categoría: subir o bajar un porcentaje con redondeo, vista previa con margen antes y después.
+  - Pedido al proveedor: sugerido según la venta reciente, texto listo para copiar en WhatsApp y Excel.
+- Inicio muestra qué productos se agotan en los próximos 7 días.
+- Menú agrupado: Día a día, Inventario profesional y Programa.
+- Vender avisa cuando la cuenta pide más de lo que hay y no deja cobrar hasta corregirlo.
+- «Salir» espera a que terminen de subir los cambios a la nube antes de cerrar la sesión.
+- Indicador de guardado con la hora de Colombia («Todo guardado en la nube · 3:49 a. m.»).
+- Si una pantalla falla, aparece un aviso claro con botón para reportarlo por WhatsApp.
+
 ## 1.1.0 · 9-dic-2026
 - Página **Conozca SAVA**: quiénes somos, los tres planes (Basic, Stock y Licencia) con su nivel de funciones,
   tabla comparativa, servicios y contacto. Sin precios: la cotización va por WhatsApp.
