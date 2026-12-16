@@ -32,7 +32,7 @@ def _css(acento: str) -> str:
 .sv .sv-intro {{ text-align: center; color: {_GRIS}; margin: 0 auto 1.1rem auto; max-width: 760px; }}
 .sv-hero {{ background: linear-gradient(135deg, #0F172A 0%, #13306E 60%, #1D4ED8 100%); color: #FFF;
   border-radius: 22px; padding: 2rem 2.2rem; text-align: center; box-shadow: 0 12px 32px rgba(29,78,216,.22); }}
-.sv-hero img {{ height: 56px; width: auto; }}
+.sv-hero img {{ height: 68px; width: auto; }}
 .sv-hero h1 {{ color: #FFF; font-size: 2.1rem; font-weight: 800; margin: .9rem 0 .35rem 0; line-height: 1.15; }}
 .sv-hero h1 span {{ color: #7FA8FF; }}
 .sv-hero p {{ color: #D7E2FF; max-width: 780px; margin: .3rem auto; font-size: 1.05rem; }}
