@@ -15,6 +15,7 @@ from pathlib import Path
 import streamlit as st
 
 from core import sava
+from views import marca
 
 _TINTA = "#0F172A"
 _AZUL = "#2563EB"
@@ -33,13 +34,13 @@ _CSS = f"""<style>
 [data-testid='stHeader'] {{ background: transparent !important; }}
 .st-key-sp_portada {{ max-width: 1120px; margin: 3.5vh auto 0 auto; }}
 .st-key-sp_portada, .st-key-sp_portada p, .st-key-sp_portada label, .st-key-sp_portada input,
-.st-key-sp_portada button, .st-key-sp_portada h3, .sp-pie {{ font-family: 'SAVA Inter', Inter, system-ui, sans-serif !important; }}
+.st-key-sp_portada button, .st-key-sp_portada h3 {{ font-family: 'SAVA Inter', Inter, system-ui, sans-serif !important; }}
 .sp-hero {{
   background: linear-gradient(135deg, {_TINTA} 0%, #13306E 58%, {_AZUL_OSCURO} 100%); color: #FFFFFF;
   border-radius: 24px; padding: 2rem 2.2rem; box-shadow: 0 16px 40px rgba(29,78,216,.22);
   min-height: 690px; display: flex; flex-direction: column; justify-content: center;
 }}
-.sp-hero img {{ height: 52px; width: auto; align-self: flex-start; }}
+.sp-hero img {{ height: 64px; width: auto; align-self: flex-start; }}
 .sp-plan {{ display: inline-block; margin-top: 1.2rem; align-self: flex-start; background: rgba(255,255,255,.12);
   border: 1px solid rgba(255,255,255,.28); color: #DCE6FF; border-radius: 999px; padding: .25rem .85rem;
   font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }}
@@ -77,9 +78,6 @@ _CSS = f"""<style>
   border-radius: 999px; padding: .28rem .85rem; font-size: .82rem; font-weight: 700; letter-spacing: .02em; }}
 .sp-ayuda {{ text-align: center; color: {_GRIS}; font-size: .9rem; margin-top: .4rem; }}
 .sp-ayuda a {{ color: #128C4A; font-weight: 700; text-decoration: none; }}
-.sp-pie {{ max-width: 1120px; margin: 1.6rem auto .5rem auto; text-align: center; color: {_GRIS}; font-size: .86rem; }}
-.sp-pie b {{ color: {_TINTA}; }}
-.sp-pie a {{ color: {_AZUL_OSCURO}; text-decoration: none; font-weight: 600; }}
 @media (max-width: 900px) {{
   .sp-hero, .st-key-sp_login {{ min-height: 0; }}
   .sp-hero {{ padding: 1.5rem 1.4rem; }}
@@ -154,8 +152,4 @@ def portada(logo_sava_blanco: Path, negocio: str, pie: bool = True) -> Iterator[
                 f"rel='noopener noreferrer'>Escríbanos por WhatsApp {escape(sava.TELEFONO)}</a></div>"
             )
     if pie:
-        st.html(
-            f"<div class='sp-pie'>Desarrollado por <b>{escape(sava.EMPRESA)}</b> · {escape(sava.LEMA)} · "
-            f"{escape(sava.ZONA)} · <a href='{escape(sava.WEB)}' target='_blank' rel='noopener noreferrer'>"
-            "Conozca SAVA</a></div>"
-        )
+        st.html(marca.CSS + marca.bloque_html(_logo(logo_sava_blanco)))

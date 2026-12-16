@@ -5,11 +5,16 @@ Solo se usan selectores `data-testid` estables de Streamlit.
 """
 from __future__ import annotations
 
+import base64
+from functools import cache
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
 import streamlit as st
+
+from core import sava
+from views import marca
 
 PRIMARIO = "#8E1B3A"
 ACENTO = "#E8B04B"
@@ -53,7 +58,7 @@ CSS = f"""
 
 
 def estilos() -> None:
-    st.html(CSS)
+    st.html(CSS + marca.CSS)
 
 
 def encabezado(titulo: str, subtitulo: str = "", etiqueta: str = "") -> None:
@@ -64,7 +69,7 @@ def encabezado(titulo: str, subtitulo: str = "", etiqueta: str = "") -> None:
 
 
 SAVA = {
-    "lema": "Software + IA para pymes",
+    "lema": sava.LEMA,
     "zona": "Buga · Tuluá · Cali",
     "whatsapp": "573222074527",
     "whatsapp_txt": "322 207 4527",
@@ -74,16 +79,18 @@ SAVA = {
 _RAIZ = Path(__file__).resolve().parent.parent / "assets"
 
 
+@cache
+def _logo_blanco() -> str:
+    """Logo blanco de SAVA como data URI, para usarlo dentro de HTML."""
+    return "data:image/png;base64," + base64.b64encode((_RAIZ / "sava-claro.png").read_bytes()).decode("ascii")
+
+
 def sello_sava(fondo_oscuro: bool = True) -> None:
-    """Sello pequeño de SAVA (logo + datos de contacto) para la barra lateral y Ajustes."""
-    logo = _RAIZ / ("sava-claro.png" if fondo_oscuro else "sava-oscuro.png")
-    st.image(str(logo), width=96)
-    st.caption(
-        f"Desarrollado por **SAVA Software** · {SAVA['lema']} · {SAVA['zona']}  \n"
-        f"[WhatsApp {SAVA['whatsapp_txt']}](https://wa.me/{SAVA['whatsapp']}) · "
-        f"[@{SAVA['instagram']}](https://instagram.com/{SAVA['instagram']}) · "
-        f"[savasoftware.streamlit.app]({SAVA['web']})"
-    )
+    """Tarjeta de SAVA (logo, nombre, lema, enlace, WhatsApp e Instagram) para la barra lateral y Ajustes.
+
+    `fondo_oscuro` se deja por compatibilidad: la tarjeta trae su propio fondo oscuro de marca.
+    """
+    st.html(marca.bloque_html(_logo_blanco(), lateral=fondo_oscuro))
 
 
 def enlace_whatsapp(mensaje: str = "") -> str:

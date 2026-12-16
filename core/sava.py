@@ -15,7 +15,7 @@ from urllib.parse import quote
 
 EMPRESA = "SAVA Software"
 PRODUCTO = "SAVA Stock"
-LEMA = "Software + IA para pymes"
+LEMA = "SAVA lleva la tecnología a tu negocio para hacerlo crecer"
 TITULAR = "Tu negocio, bajo control."
 DESCRIPCION = (
     "Creamos programas de inventario, ventas y analítica con inteligencia artificial para pequeñas y "
@@ -24,7 +24,7 @@ DESCRIPCION = (
 )
 ZONA = "Buga · Tuluá · Cali"
 SEDE = "Buga, Valle del Cauca, Colombia"
-FIRMA = "Software e IA para pymes · Inventarios · Ventas · Procesos"
+FIRMA = "Inventarios · Ventas · Procesos"
 DERECHOS = "© 2026 SAVA Software · Buga, Valle del Cauca, Colombia"
 
 CEO_NOMBRE = "Joseph Javier Sánchez Acuña"
