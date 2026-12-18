@@ -323,7 +323,6 @@ def test_auth():
     assert not auth.clave_valida("x", "demo2026") and not auth.clave_valida("", "")
     h = "sha256:" + __import__("hashlib").sha256(b"secreta").hexdigest()
     assert auth.clave_valida("secreta", h) and not auth.clave_valida("otra", h)
-    assert auth.bloqueado(5) and not auth.bloqueado(4)
 
 
 # ----------------------------------------------------------------- catálogo

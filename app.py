@@ -1,11 +1,13 @@
 """Demo de SAVA Stock (negocio ficticio «Demo SAVA Stock»). Solo enrutado, sesión y acceso."""
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 import streamlit as st
 
 from core import auth
+from core.timeutil import hora_colombiana, now_utc
 from views import ajustes, caja, centro, inicio, inventario, portada, reportes, sava_info, vender, ventas
 from views.contexto import es_demo_publica, estado_guardado, hay_nube, obtener_ctx, salir, secreto
 from views.ui import enlace_whatsapp, estilos, sello_sava
@@ -14,6 +16,19 @@ st.set_page_config(page_title="Demo SAVA Stock · SAVA Software", page_icon=":ma
 estilos()
 
 _LOGO_SAVA = Path(__file__).resolve().parent / "assets" / "sava-claro.png"
+
+
+@st.cache_resource(show_spinner=False)
+def _cerrojo() -> auth.Cerrojo:
+    """Un solo contador para toda la app: recargar la página o abrir otra pestaña no lo reinicia."""
+    return auth.Cerrojo()
+
+
+def _pantalla_bloqueo(hasta: datetime) -> None:
+    st.error(f"Por seguridad, el acceso quedó bloqueado {auth.BLOQUEO_MINUTOS} minutos tras "
+             f"{auth.MAX_INTENTOS} claves incorrectas. Podrá intentarlo de nuevo a las "
+             f"**{hora_colombiana(hasta).split(' ', 1)[1]}**.", icon=":material/lock:")
+    st.stop()
 
 
 def _login(nombre: str) -> None:
@@ -32,18 +47,23 @@ def _login(nombre: str) -> None:
             st.link_button("Pedir ayuda a SAVA por WhatsApp", enlace_whatsapp("Hola SAVA, la demo de SAVA Stock no abre."),
                            icon=":material/support_agent:")
             st.stop()
-        fallidos = st.session_state.get("intentos_fallidos", 0)
-        if auth.bloqueado(fallidos):
-            st.error("Demasiados intentos fallidos. Cierre esta pestaña y vuelva a intentarlo más tarde.")
-            st.stop()
+        # Sin bloqueo en la demo pública: la clave está a la vista y un bloqueo solo dejaría a todos por fuera.
+        cerrojo = None if es_demo_publica() else _cerrojo()
+        hasta = cerrojo.bloqueado_hasta(now_utc()) if cerrojo else None
+        if hasta is not None:
+            _pantalla_bloqueo(hasta)
         with st.form("login"):
             clave = st.text_input("Clave", type="password")
             if st.form_submit_button("Entrar", type="primary", width="stretch"):
+                if cerrojo and cerrojo.bloqueado_hasta(now_utc()) is not None:
+                    st.rerun()  # otra pestaña activó el bloqueo mientras este formulario estaba abierto
                 if auth.clave_valida(clave, configurada):
+                    if cerrojo:
+                        cerrojo.registrar_exito()
                     st.session_state["autenticado"] = True
-                    st.session_state["intentos_fallidos"] = 0
                     st.rerun()
-                st.session_state["intentos_fallidos"] = fallidos + 1
+                if cerrojo and cerrojo.registrar_fallo(now_utc()) is not None:
+                    st.rerun()
                 st.error("Clave incorrecta.")
 
 
