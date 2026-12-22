@@ -16,8 +16,8 @@ def test_tarjeta_de_pie():
         assert texto in pie
     assert f"https://wa.me/{sava.WHATSAPP}?text=" in pie and sava.INSTAGRAM in pie
     assert pie.count("target='_blank'") == 3 and "svm-pie" in pie and "svm-derechos" not in pie
-    assert "322 207 4527</span></a>" in pie and "@savasoftware</span></a>" in pie and "Hecho por" in pie
-    assert "url(data:image/png;base64," in marca.CSS  # el colibrí está en assets/
+    assert pie.count("Da clic aquí</span></a>") == 2 and "Hecho por" in pie
+    assert "url(data:image/png;base64," in marca.CSS  # el logo está en assets/
 
 
 def test_tarjeta_toma_el_color_del_negocio():
