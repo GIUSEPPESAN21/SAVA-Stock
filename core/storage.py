@@ -13,11 +13,14 @@
 """
 from __future__ import annotations
 
+import atexit
 import base64
 import hashlib
 import io
+import random
 import threading
 import time
+import weakref
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -32,6 +35,7 @@ from core.timeutil import now_utc, to_iso_utc
 
 GITHUB_API = "https://api.github.com"
 _TIMEOUT = 25
+_REINTENTOS_GUARDADO = 6  # choques con otro negocio que guarda a la vez en el mismo repositorio
 
 
 class ConflictoError(Exception):
@@ -96,8 +100,53 @@ class LocalBackend:
         return f"Archivo local ({self.path.name})"
 
 
+def error_http(respuesta, accion: str) -> BaseNoDisponibleError:
+    """Mensaje claro según la respuesta de GitHub (nunca incluye el token)."""
+    codigo = respuesta.status_code
+    cabeceras = getattr(respuesta, "headers", None) or {}
+    if codigo == 429 or (codigo == 403 and (cabeceras.get("retry-after")
+                                            or cabeceras.get("x-ratelimit-remaining") == "0")):
+        return BaseNoDisponibleError(f"GitHub pidió esperar un momento (límite de uso) al {accion}.")
+    if codigo in (401, 403):
+        return BaseNoDisponibleError(
+            "GitHub rechazó el token (401/403). Revisa GITHUB_TOKEN y sus permisos en los secrets."
+        )
+    return BaseNoDisponibleError(f"GitHub respondió {codigo} al {accion}.")
+
+
+def comprobar_repo(http, repo: str, cabeceras: dict[str, str]) -> None:
+    """Un 404 puede ser «el archivo no existe» o «el token ya no ve el repositorio». Si es lo segundo, se avisa:
+    abrir una base vacía haría creer que se perdieron los datos."""
+    try:
+        r = http.get(f"{GITHUB_API}/repos/{repo}", headers={**cabeceras, "Accept": "application/vnd.github+json"},
+                     timeout=_TIMEOUT)
+    except requests.RequestException as exc:
+        raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
+    if r.status_code == 404:
+        raise BaseNoDisponibleError(
+            f"El token no ve el repositorio de datos ({repo}). Revisa GITHUB_REPO y si el token venció."
+        )
+    if r.status_code != 200:
+        raise error_http(r, "comprobar el repositorio de datos")
+
+
+def pausa_reintento(intento: int) -> None:
+    """Espera corta y al azar: dos negocios que chocaron no vuelven a chocar al mismo tiempo."""
+    time.sleep(min(0.25 * 2**intento, 4.0) * random.uniform(0.5, 1.0))
+
+
+def sha_git(data: bytes) -> str:
+    """El `sha` que GitHub le da a un archivo con este contenido."""
+    return hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
+
+
 class GitHubBackend:
-    """Libro de Excel en un repositorio privado, vía la API de contenidos."""
+    """Libro de Excel en un repositorio privado, vía la API de contenidos.
+
+    Varios negocios comparten el repositorio. GitHub rechaza (409) dos guardados simultáneos en la misma rama
+    aunque sean de archivos distintos: ese choque se reintenta solo. Únicamente si ESTE archivo cambió en la
+    nube es un conflicto de verdad (`ConflictoError`).
+    """
 
     def __init__(
         self,
@@ -115,6 +164,7 @@ class GitHubBackend:
         self.path = path
         self.branch = branch
         self._http = session or requests.Session()
+        self._sin_respuesta: set[str] = set()  # envíos cuya respuesta se perdió: pudieron quedar guardados
         self._headers = {
             "Authorization": f"Bearer {token}",
             "X-GitHub-Api-Version": "2022-11-28",
@@ -134,51 +184,86 @@ class GitHubBackend:
         except requests.RequestException as exc:
             raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
         if r.status_code == 404:
+            comprobar_repo(self._http, self.repo, self._headers)
             return None, None
-        if r.status_code in (401, 403):
-            raise BaseNoDisponibleError(
-                "GitHub rechazó el token (401/403). Revisa GITHUB_TOKEN y sus permisos en los secrets."
-            )
         if r.status_code != 200:
-            raise BaseNoDisponibleError(f"GitHub respondió {r.status_code} al leer la base.")
+            raise error_http(r, "leer la base")
         meta = r.json()
         sha = meta["sha"]
         contenido = meta.get("content") or ""
         if contenido and meta.get("encoding") == "base64":
             return base64.b64decode(contenido), sha
         # Archivos de más de 1 MB: la API no trae el contenido, se pide en crudo.
-        raw = self._http.get(
-            self._url(),
-            params={"ref": self.branch},
-            headers={**self._headers, "Accept": "application/vnd.github.raw+json"},
-            timeout=_TIMEOUT,
-        )
+        try:
+            raw = self._http.get(
+                self._url(),
+                params={"ref": self.branch},
+                headers={**self._headers, "Accept": "application/vnd.github.raw+json"},
+                timeout=_TIMEOUT,
+            )
+        except requests.RequestException as exc:
+            raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
         if raw.status_code != 200:
-            raise BaseNoDisponibleError(f"GitHub respondió {raw.status_code} al descargar la base.")
+            raise error_http(raw, "descargar la base")
+        if len(sha) == 40 and sha_git(raw.content) != sha:
+            raise BaseNoDisponibleError("La base se descargó incompleta o cambió a mitad de la lectura. Reintente.")
         return raw.content, sha
 
+    def sha_en_nube(self) -> str | None:
+        """`sha` actual del archivo, o None si no existe."""
+        try:
+            r = self._http.get(
+                self._url(),
+                params={"ref": self.branch},
+                headers={**self._headers, "Accept": "application/vnd.github.object+json"},
+                timeout=_TIMEOUT,
+            )
+        except requests.RequestException as exc:
+            raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
+        if r.status_code == 404:
+            comprobar_repo(self._http, self.repo, self._headers)
+            return None
+        if r.status_code != 200:
+            raise error_http(r, "comprobar la base")
+        return r.json()["sha"]
+
     def save(self, data: bytes, sha: str | None, mensaje: str) -> str:
+        mio = sha_git(data)
         body = {
             "message": mensaje,
             "content": base64.b64encode(data).decode("ascii"),
             "branch": self.branch,
         }
-        if sha:
-            body["sha"] = sha
-        try:
-            r = self._http.put(
-                self._url(),
-                json=body,
-                headers={**self._headers, "Accept": "application/vnd.github+json"},
-                timeout=_TIMEOUT,
-            )
-        except requests.RequestException as exc:
-            raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
-        if r.status_code in (409, 422):
-            raise ConflictoError("La base cambió en la nube desde la última lectura.")
-        if r.status_code not in (200, 201):
-            raise BaseNoDisponibleError(f"GitHub respondió {r.status_code} al guardar la base.")
-        return r.json()["content"]["sha"]
+        for intento in range(_REINTENTOS_GUARDADO):
+            if sha:
+                body["sha"] = sha
+            try:
+                r = self._http.put(
+                    self._url(),
+                    json=body,
+                    headers={**self._headers, "Accept": "application/vnd.github+json"},
+                    timeout=_TIMEOUT,
+                )
+            except requests.RequestException as exc:
+                self._sin_respuesta.add(mio)  # pudo llegar aunque no volvió la respuesta
+                raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
+            if r.status_code in (200, 201):
+                self._sin_respuesta.clear()
+                return r.json()["content"]["sha"]
+            if r.status_code not in (409, 422):
+                if r.status_code >= 500:
+                    self._sin_respuesta.add(mio)
+                raise error_http(r, "guardar la base")
+            actual = self.sha_en_nube()
+            if actual == mio:  # ese guardado sí había llegado
+                self._sin_respuesta.clear()
+                return mio
+            if actual is not None and actual in self._sin_respuesta:
+                sha = actual  # la nube tiene un envío nuestro anterior: se sigue encima de ese
+            elif actual != (sha or None):
+                raise ConflictoError("La base cambió en la nube desde la última lectura.")
+            pausa_reintento(intento)
+        raise BaseNoDisponibleError("El repositorio de datos está ocupado; el guardado se reintenta solo.")
 
     def descripcion(self) -> str:
         return f"GitHub privado ({self.repo})"
@@ -249,6 +334,22 @@ class Transaccion:
         return int(df[columna].max()) + 1 if len(df) else 1
 
 
+# Bases con guardado en segundo plano: si el servidor se apaga con orden, se publica lo que falte.
+_ABIERTOS: weakref.WeakSet[Store] = weakref.WeakSet()
+
+
+def guardar_pendientes(timeout: float = 20.0) -> bool:
+    """Publica los cambios que aún no han llegado a la nube, en todas las bases. True si no quedó nada."""
+    pendientes = [s for s in list(_ABIERTOS) if s.estado_sync().pendiente]
+    limite = time.monotonic() + timeout
+    for s in pendientes:
+        s.apurar()  # todas a la vez, cada una en su hilo (al apagarse, Python ya no deja crear hilos nuevos)
+    return all([s.esperar_guardado(max(0.1, limite - time.monotonic())) for s in pendientes])
+
+
+atexit.register(guardar_pendientes)
+
+
 @dataclass
 class EstadoSync:
     pendiente: bool
@@ -266,11 +367,20 @@ class Store:
     versión en la nube. Varias ventas seguidas se agrupan en un solo
     guardado. Si la nube falla, se reintenta y la app muestra el aviso; si el
     archivo cambió por fuera (conflicto), no se sobrescribe sin permiso.
+
+    `intervalo_minimo` (segundos) pone un tope a los guardados por hora: el primero tras un rato quieto sale
+    al instante y los siguientes se agrupan hasta cumplirse el intervalo (30 s = máximo 120 guardados por
+    hora). «Salir» y `esperar_guardado` lo saltan para no dejar nada pendiente.
     """
 
-    def __init__(self, backend: Backend, guardar_en_segundo_plano: bool = False) -> None:
+    def __init__(
+        self, backend: Backend, guardar_en_segundo_plano: bool = False, intervalo_minimo: float = 0.0
+    ) -> None:
         self.backend = backend
         self.segundo_plano = guardar_en_segundo_plano
+        self._intervalo = max(0.0, intervalo_minimo)
+        self._ultimo_envio = -1e12  # monotónico: hora del último intento de guardado
+        self._apurar = threading.Event()
         self._lock = threading.RLock()
         self._tablas: dict[str, pd.DataFrame] | None = None
         self._sha: str | None = None
@@ -284,6 +394,8 @@ class Store:
         self._error: str | None = None
         self._conflicto = False
         self._ultimo_guardado: str | None = None
+        if guardar_en_segundo_plano:
+            _ABIERTOS.add(self)
 
     # ------------------------------------------------------------- lectura
     def cargar(self) -> None:
@@ -365,6 +477,11 @@ class Store:
                     if self._version_guardada >= self.version:
                         espera = 0.0
                     continue
+            self._respetar_intervalo()
+            with self._lock:
+                if self._version_guardada >= self.version or self._conflicto:
+                    continue
+                self._ultimo_envio = time.monotonic()
                 version = self.version
                 tablas = dict(self._tablas or {})
                 sha = self._sha
@@ -399,17 +516,34 @@ class Store:
                 if self._version_guardada < self.version:
                     self._evento.set()
 
+    def _respetar_intervalo(self) -> None:
+        """Si el último guardado fue hace menos del intervalo, espera lo que falte (se corta con «apurar»)."""
+        if self._intervalo <= 0:
+            return
+        falta = self._ultimo_envio + self._intervalo - time.monotonic()
+        if falta > 0 and not self._apurar.is_set():
+            self._apurar.wait(timeout=falta)
+
+    def apurar(self) -> None:
+        """Publica ya lo pendiente: se salta el intervalo y la espera entre reintentos."""
+        self._apurar.set()
+        self._evento.set()
+
     def esperar_guardado(self, timeout: float = 30.0) -> bool:
         """Espera a que la nube tenga la última versión. True si quedó guardado."""
         limite = time.monotonic() + timeout
-        while time.monotonic() < limite:
-            with self._lock:
-                if self._version_guardada >= self.version:
-                    return True
-                if self._conflicto:
-                    return False
-            time.sleep(0.02)
-        return False
+        self.apurar()
+        try:
+            while time.monotonic() < limite:
+                with self._lock:
+                    if self._version_guardada >= self.version:
+                        return True
+                    if self._conflicto:
+                        return False
+                time.sleep(0.02)
+            return False
+        finally:
+            self._apurar.clear()
 
     def estado_sync(self) -> EstadoSync:
         with self._lock:

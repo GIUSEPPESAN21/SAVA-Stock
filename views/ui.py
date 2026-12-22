@@ -13,13 +13,13 @@ from urllib.parse import quote
 
 import streamlit as st
 
+from core import paleta as pal
 from core import sava
-from views import marca
+from views import marca, tarjetas
 
-PRIMARIO = "#8E1B3A"
-ACENTO = "#E8B04B"
-OSCURO = "#1C1417"
-SUAVE = "#FBF1F3"
+# Colores del negocio abierto: `estilos()` pone estas variables con la paleta que arma `core/paleta.py`.
+ACENTO = "var(--sb-suave)"
+OSCURO = "var(--sb-tinta)"
 
 # Contenido centrado con ancho máximo cómodo de leer, y un poco menos de
 # espacio vacío arriba. Botones y campos un poco más altos para tocar fácil.
@@ -43,7 +43,7 @@ CSS = f"""
   flex: 1 1 210px !important; min-width: 210px; max-width: 360px;
 }}
 .ed-cabecera {{
-  background: {OSCURO}; color: #F8E3C4; border-radius: 16px; padding: 1.1rem 1.5rem;
+  background: {OSCURO}; color: var(--sb-sobre-oscuro); border-radius: 16px; padding: 1.1rem 1.5rem;
   margin: 0 0 1.2rem 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   border-bottom: 4px solid {ACENTO};
 }}
@@ -53,12 +53,55 @@ CSS = f"""
   border: 1px solid {ACENTO}; color: {ACENTO}; border-radius: 999px; padding: .3rem .9rem;
   font-size: .95rem; white-space: nowrap;
 }}
+.sb-logo-negocio {{ background: #FFFFFF; border-radius: 14px; padding: .7rem; text-align: center; margin-bottom: .3rem; }}
+.sb-logo-negocio img {{ max-width: 100%; max-height: 90px; width: auto; }}
+[data-testid='stTabs'] [role='tablist'] {{ gap: .35rem; flex-wrap: wrap; border-bottom: none; }}
+[data-testid='stTab'] {{ background: #FFFFFF; border: 1px solid var(--sb-linea); border-radius: 999px; padding: .35rem .9rem; }}
+[data-testid='stTab'][aria-selected='true'] {{ background: var(--sb-primario); border-color: var(--sb-primario); }}
+[data-testid='stTab'][aria-selected='true'] p {{ color: #FFFFFF; font-weight: 600; }}
+[data-testid='stSidebarNavLink'][aria-current='page'] {{ box-shadow: inset 3px 0 0 {ACENTO}; }}
 </style>
 """
 
 
-def estilos() -> None:
-    st.html(CSS + marca.CSS)
+# Piezas propias de Streamlit: su color sale de config.toml (azul SAVA), igual para toda la app. Aquí toman el del
+# negocio que está abierto, sin tocar la configuración que comparten todos.
+_NATIVAS = """<style>
+[data-testid='stApp'] { background: var(--sb-fondo); }
+[data-testid='stSidebar'] { background: var(--sb-tinta); }
+[data-testid='stMain'] [data-testid^='stBaseButton-primary'], [role='dialog'] [data-testid^='stBaseButton-primary'] {
+  background: var(--sb-primario); border-color: var(--sb-primario); color: #FFFFFF; }
+[data-testid='stMain'] [data-testid^='stBaseButton-primary']:hover,
+[role='dialog'] [data-testid^='stBaseButton-primary']:hover {
+  background: var(--sb-oscuro); border-color: var(--sb-oscuro); }
+[data-testid='stBaseLinkButton-primary'] { background: var(--sb-primario); border-color: var(--sb-primario); color: #FFFFFF; }
+[data-testid^='stBaseButton-primary']:disabled { opacity: .45; }
+[data-testid='stMain'] [data-testid='stBaseButton-secondary']:hover {
+  border-color: var(--sb-primario); color: var(--sb-primario); }
+[data-testid='stTab'] .react-aria-SelectionIndicator { background: transparent !important; }
+[data-testid='stButtonGroup'] button[data-selected='true'] {
+  background: var(--sb-claro) !important; border-color: var(--sb-primario) !important; color: var(--sb-oscuro) !important; }
+[data-testid='stButtonGroup'] button[data-selected='true'] * { color: var(--sb-oscuro) !important; }
+[data-testid='stMain'] [data-testid='stTextInputRootElement'], [data-testid='stMain'] [data-testid='stDateInputField'],
+[data-testid='stMain'] [data-testid='stMultiSelect'] [role='group'],
+[data-testid='stMain'] [data-testid='stSelectbox'] [role='group'] { background: var(--sb-claro); }
+[data-testid='stMultiSelectTagsContainer'] [data-tag] { background: var(--sb-primario); color: #FFFFFF; }
+/* Las cifras se leen completas: se achican antes que cortarse con puntos suspensivos. */
+[data-testid='stMetricValue'] { font-size: clamp(1.15rem, 1.75vw, 1.85rem); }
+[data-testid='stMetricValue'] * { white-space: normal; overflow: visible; }
+[data-testid='stMetricLabel'] { height: auto !important; min-height: 0; }
+[data-testid='stMetricLabel'] div, [data-testid='stMetricLabel'] p { white-space: normal !important; overflow: visible !important; }
+[data-testid='stMain'] input[type='checkbox'], [data-testid='stMain'] input[type='radio'] {
+  accent-color: var(--sb-primario); }
+[data-testid='stMain'] [data-testid='stMarkdownContainer'] a:not([class]) { color: var(--sb-oscuro); }
+/* En el celular el logo del menú cerrado queda arriba: el encabezado baja para no taparse. */
+@media (max-width: 768px) { [data-testid='stMainBlockContainer'] { padding-top: 4.2rem; } .ed-cabecera { flex-wrap: wrap; } }
+</style>"""
+
+
+def estilos(paleta: pal.Paleta = pal.SAVA) -> None:
+    """Hojas de estilo con los colores del negocio. Va antes de cualquier otra cosa en pantalla."""
+    st.html(f"<style>{paleta.css()}</style>" + CSS + _NATIVAS + tarjetas.CSS + marca.CSS)
 
 
 def encabezado(titulo: str, subtitulo: str = "", etiqueta: str = "") -> None:

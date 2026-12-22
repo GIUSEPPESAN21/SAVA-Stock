@@ -194,6 +194,15 @@ CONFIG_DEMO: dict[str, str] = {
     "recibo.mensaje": "¡Gracias por su compra! Recibo de demostración de SAVA Stock. "
                       "El exceso de alcohol es perjudicial para la salud.",
 }
+PERFIL_GENERAL = "general"
+PERFIL_ESTANCO = "estanco"
+# Con qué configuración nace un negocio nuevo según su tipo (después se cambia en Ajustes).
+PERFILES: dict[str, dict[str, str]] = {
+    PERFIL_GENERAL: {"negocio.ciudad": "", "negocio.direccion": "", "recibo.mensaje": "¡Gracias por su compra!",
+                     "venta.verificar_edad": "no", "caja.base_inicial": "0"},
+    PERFIL_ESTANCO: {"negocio.ciudad": "", "negocio.direccion": "", "venta.verificar_edad": "si", "caja.base_inicial": "0",
+                     "recibo.mensaje": "¡Gracias por su compra! El exceso de alcohol es perjudicial para la salud."},
+}
 _CLAVES_DEMO = {"demo.activo", "demo.fecha", "demo.version"}
 # Subir este número obliga a la demo pública a regenerarse (por ejemplo, si cambian sus datos de negocio).
 VERSION_DEMO = "2"

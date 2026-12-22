@@ -1,82 +1,149 @@
-"""Demo de SAVA Stock (negocio ficticio «Demo SAVA Stock»). Solo enrutado, sesión y acceso."""
+"""SAVA Stock: un solo programa para varios negocios (`?n=`). Solo enrutado, sesión y acceso."""
 from __future__ import annotations
 
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
 import streamlit as st
 
-from core import auth
+from core import auth, sava, tenants
+from core.storage import BaseNoDisponibleError
 from core.timeutil import hora_colombiana, now_utc
-from views import ajustes, caja, centro, inicio, inventario, portada, reportes, sava_info, vender, ventas
-from views.contexto import es_demo_publica, estado_guardado, hay_nube, obtener_ctx, salir, secreto
+from views import (
+    ajustes,
+    caja,
+    centro,
+    inicio,
+    inventario,
+    negocios,
+    portada,
+    reportes,
+    sava_info,
+    vender,
+    ventas,
+)
+from views.contexto import (
+    abrir_sesion,
+    clave_configurada,
+    clave_correcta,
+    directorio,
+    estado_guardado,
+    hay_nube,
+    logo_de,
+    navegador,
+    obtener_ctx,
+    perfil_negocio,
+    salir,
+    sesion_abierta,
+    slug_solicitado,
+)
 from views.ui import enlace_whatsapp, estilos, sello_sava
 
-st.set_page_config(page_title="Demo SAVA Stock · SAVA Software", page_icon=":material/liquor:", layout="wide")
-estilos()
+st.set_page_config(page_title="SAVA Stock · Inventario y ventas · SAVA Software", page_icon=":material/inventory_2:", layout="wide")
 
 _LOGO_SAVA = Path(__file__).resolve().parent / "assets" / "sava-claro.png"
 
 
 @st.cache_resource(show_spinner=False)
-def _cerrojo() -> auth.Cerrojo:
-    """Un solo contador para toda la app: recargar la página o abrir otra pestaña no lo reinicia."""
-    return auth.Cerrojo()
+def _limite(slug: str) -> auth.LimiteIntentos:
+    """Un contador por negocio: las claves mal escritas en un negocio no afectan a los demás."""
+    return auth.LimiteIntentos()
 
 
-def _pantalla_bloqueo(hasta: datetime) -> None:
-    st.error(f"Por seguridad, el acceso quedó bloqueado {auth.BLOQUEO_MINUTOS} minutos tras "
-             f"{auth.MAX_INTENTOS} claves incorrectas. Podrá intentarlo de nuevo a las "
+def _pantalla_espera(nombre: str, hasta: datetime) -> None:
+    st.error("Demasiadas claves incorrectas. Por seguridad, espere y vuelva a intentarlo a las "
              f"**{hora_colombiana(hasta).split(' ', 1)[1]}**.", icon=":material/lock:")
+    st.link_button("¿Olvidó la clave? Escríbanos", sava.enlace_soporte(nombre, "Acceso", "Olvidé la clave"))
     st.stop()
 
 
-def _login(nombre: str) -> None:
-    with portada.portada(_LOGO_SAVA, nombre):
-        configurada = secreto("APP_PASSWORD")
-        if not configurada and not hay_nube():
-            configurada = "demo"
-            st.info("Modo demostración sin base en la nube. Clave: **demo**", icon=":material/science:")
-        elif es_demo_publica() and configurada:
-            st.info(f"**Demo pública de SAVA Stock.** Clave: **{configurada}**  \nPruebe vender, revisar el "
-                    "inventario y ver los reportes. El negocio y los datos son ficticios.", icon=":material/science:")
+def _login(nombre: str, slug: str, configurada: str, logo: str) -> None:
+    with portada.portada(_LOGO_SAVA, nombre, logo_negocio=logo):
+        if configurada == "demo" and not hay_nube():  # equipo de desarrollo: sin nube no hay datos que cuidar
+            st.info("Modo de prueba sin base en la nube. Clave: **demo**", icon=":material/science:")
         else:
-            st.caption("Ingrese la clave del negocio para entrar.")
+            st.caption("Ingrese la clave para entrar.")
         if not configurada:
             st.error("Falta APP_PASSWORD en los secrets de Streamlit. Ver DEPLOY.md.")
-            st.link_button("Pedir ayuda a SAVA por WhatsApp", enlace_whatsapp("Hola SAVA, la demo de SAVA Stock no abre."),
-                           icon=":material/support_agent:")
+            st.link_button("Pedir ayuda a SAVA", sava.enlace_soporte(nombre, "Acceso", "Falta la clave del programa"))
             st.stop()
-        # Sin bloqueo en la demo pública: la clave está a la vista y un bloqueo solo dejaría a todos por fuera.
-        cerrojo = None if es_demo_publica() else _cerrojo()
-        hasta = cerrojo.bloqueado_hasta(now_utc()) if cerrojo else None
+        limite, quien = _limite(slug), navegador()
+        hasta = limite.bloqueado_hasta(quien, now_utc())
         if hasta is not None:
-            _pantalla_bloqueo(hasta)
+            _pantalla_espera(nombre, hasta)
         with st.form("login"):
             clave = st.text_input("Clave", type="password")
             if st.form_submit_button("Entrar", type="primary", width="stretch"):
-                if cerrojo and cerrojo.bloqueado_hasta(now_utc()) is not None:
-                    st.rerun()  # otra pestaña activó el bloqueo mientras este formulario estaba abierto
-                if auth.clave_valida(clave, configurada):
-                    if cerrojo:
-                        cerrojo.registrar_exito()
-                    st.session_state["autenticado"] = True
+                if limite.bloqueado_hasta(quien, now_utc()) is not None:
                     st.rerun()
-                if cerrojo and cerrojo.registrar_fallo(now_utc()) is not None:
+                if clave_correcta(clave, configurada):
+                    limite.registrar_exito(quien)
+                    abrir_sesion(slug, configurada)
+                    st.rerun()
+                limite.registrar_fallo(quien, now_utc())
+                if limite.bloqueado_hasta(quien, now_utc()) is not None:
                     st.rerun()
                 st.error("Clave incorrecta.")
 
 
+def _no_encontrado() -> None:
+    with portada.portada(_LOGO_SAVA, "SAVA Stock"):
+        st.error("No encontramos ese negocio. Revise el enlace que le dio SAVA.", icon=":material/search_off:")
+        st.link_button("Pedir el enlace a SAVA", sava.enlace_soporte("SAVA Stock", "Acceso", "Enlace de negocio"))
+
+
+def _en_pausa(nombre: str) -> None:
+    with portada.portada(_LOGO_SAVA, nombre):
+        st.info("Este programa está en pausa. Sus datos están guardados.", icon=":material/pause_circle:")
+        st.link_button("Hablar con SAVA", sava.enlace_soporte(nombre, "Acceso", "Programa en pausa"))
+
+
+def _sin_base(exc: Exception) -> None:
+    """La nube no respondió: se dice claro y no se muestra una base vacía o incompleta."""
+    with portada.portada(_LOGO_SAVA, "SAVA Stock"):
+        st.error("No se pudo abrir la base de datos. Sus datos están guardados; intente de nuevo en un minuto.",
+                 icon=":material/cloud_off:")
+        if st.button("Reintentar", type="primary", width="stretch"):
+            st.rerun()
+        st.link_button("Avisar a SAVA", sava.enlace_soporte("SAVA Stock", "Acceso", f"Base no disponible: {exc}"))
+
+
 def main() -> None:
-    ctx = obtener_ctx()
-    nombre = ctx.cfg.get("negocio.nombre", "Demo SAVA Stock")
-    if not st.session_state.get("autenticado"):
-        _login(nombre)
+    slug = slug_solicitado()
+    try:
+        negocio = directorio().obtener(slug) if slug else None
+    except BaseNoDisponibleError as exc:
+        estilos()
+        _sin_base(exc)
+        return
+    estilos(negocio.paleta if negocio else tenants.paleta_de_perfil(perfil_negocio()))
+    if slug and negocio is None:
+        _no_encontrado()
+        return
+    if negocio and not negocio.activo:
+        _en_pausa(negocio.nombre)
+        return
+    configurada = clave_configurada(negocio)
+    try:
+        ctx = obtener_ctx(negocio)
+    except BaseNoDisponibleError as exc:
+        _sin_base(exc)
+        return
+    nombre = ctx.cfg.get("negocio.nombre") or (negocio.nombre if negocio else "Mi negocio")
+    logo = logo_de(negocio)
+    if not sesion_abierta(slug, configurada):
+        _login(nombre, slug, configurada, logo)
         return
 
-    st.logo("assets/logo.svg", size="large", icon_image="assets/icono.svg")
+    if negocio:  # el programa de un cliente lleva el logo de SAVA; el dorado es la marca ficticia de la demo
+        st.logo("assets/sava-claro.png", size="large", icon_image="assets/sava-icono.png")
+    else:
+        st.logo("assets/logo.svg", size="large", icon_image="assets/icono.svg")
     with st.sidebar:
-        st.caption(f"{nombre} · {ctx.cfg.get('negocio.ciudad', '')}")
+        if logo:
+            st.html(f"<div class='sb-logo-negocio'><img src='{escape(logo)}' alt='{escape(nombre)}'></div>")
+        st.caption(" · ".join(x for x in (nombre, ctx.cfg.get("negocio.ciudad", "")) if x))
         st.badge("Plan SAVA Stock", icon=":material/workspace_premium:", color="orange")
         if ctx.es_demo:
             st.warning("Datos de demostración", icon=":material/science:")
@@ -105,10 +172,16 @@ def main() -> None:
         ],
         "Programa": [
             st.Page(lambda: ajustes.render(ctx), title="Ajustes", icon=":material/settings:", url_path="ajustes"),
-            st.Page(lambda: sava_info.render(nombre, _LOGO_SAVA, acento="#8E1B3A"), title="Conozca SAVA",
+            st.Page(lambda: sava_info.render(nombre, _LOGO_SAVA, acento=ctx.paleta.primario), title="Conozca SAVA",
                     icon=":material/rocket_launch:", url_path="sava"),
         ],
     }
+    if "admin" in st.query_params:
+        st.session_state["ver_admin"] = True
+    if negocio is None and (not ctx.demo_publica or st.session_state.get("ver_admin")):
+        paginas["Programa"].append(
+            st.Page(lambda: negocios.render(ctx), title="Negocios", icon=":material/storefront:", url_path="negocios")
+        )
     nav = st.navigation(paginas)
     with st.sidebar:
         st.divider()

@@ -7,7 +7,8 @@ import streamlit as st
 
 from core import analisis, caja, centro, demo, schema
 from core.timeutil import hora_colombiana, local_date, now_utc
-from views.contexto import Ctx, con_pesos, cop, ejecutar, inventario, pedido
+from views.contexto import Ctx, cop, ejecutar, inventario, pedido
+from views.tarjetas import Fila, decimal1, fila_medio, fila_vendido, filas, registros
 from views.ui import encabezado
 
 
@@ -56,21 +57,9 @@ def render(ctx: Ctx) -> None:
         if top.empty:
             st.info("Todavía no hay ventas hoy. Vaya a **Vender** para registrar la primera.")
         else:
-            st.dataframe(
-                con_pesos(top[["nombre", "unidades", "ventas"]], "ventas"),
-                hide_index=True,
-                width="stretch",
-                column_config={"nombre": st.column_config.TextColumn("Producto", width="medium"),
-                               "unidades": st.column_config.NumberColumn("Und.", width="small"),
-                               "ventas": st.column_config.TextColumn("Ventas", width="small")},
-            )
+            filas(registros(top), lambda x: fila_vendido({k: x[k] for k in ("nombre", "unidades", "ventas")}, cop))
         st.subheader("Ventas por medio de pago", anchor=False)
-        st.dataframe(
-            con_pesos(analisis.por_medio(v_hoy), "ventas"),
-            hide_index=True,
-            width="stretch",
-            column_config={"medio_pago": "Medio de pago", "ventas": "Valor", "num": "Ventas"},
-        )
+        filas(registros(analisis.por_medio(v_hoy)), lambda x: fila_medio(x, cop))
     with der:
         st.subheader("Alertas de inventario", anchor=False)
         salud = ctx.store.memo(f"salud_{hoy}_30", lambda: centro.salud_inventario(
@@ -90,14 +79,8 @@ def render(ctx: Ctx) -> None:
         if pedido_df.empty:
             st.success("Todo está por encima del mínimo.")
         else:
-            st.dataframe(
-                pedido_df[["nombre", "stock", "pedir_unidades"]].head(10),
-                hide_index=True,
-                width="stretch",
-                column_config={
-                    "nombre": st.column_config.TextColumn("Producto", width="medium"),
-                    "stock": st.column_config.NumberColumn("Hay", width="small"),
-                    "pedir_unidades": st.column_config.NumberColumn("Pedir", width="small"),
-                },
-            )
+            primero = pedido_df.sort_values(["venta_diaria", "pedir_unidades"], ascending=False).head(8)
+            filas(registros(primero), lambda x: Fila(
+                x["nombre"], f"Hay {int(x['stock'])} · vende {decimal1(x['venta_diaria'])} al día",
+                f"Pedir {int(x['pedir_unidades'])}"))
             st.caption(f"Pedido completo ({len(pedido_df)} productos) en Inventario → Qué pedir.")

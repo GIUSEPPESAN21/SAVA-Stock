@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from core import config, demo
+from core import config, demo, schema
 from core.timeutil import BOGOTA, now_utc
 from views.contexto import Ctx, ejecutar
 from views.ui import encabezado, sello_sava
@@ -61,20 +61,18 @@ def render(ctx: Ctx) -> None:
     if ctx.es_demo:
         st.info("La base tiene datos de demostración: precios de ejemplo y 30 días de ventas simuladas.")
     with st.expander("Opciones de demostración"):
-        st.markdown("**Cargar datos de demostración** reemplaza TODA la base con el catálogo y ventas simuladas.")
-        ok_demo = st.checkbox("Entiendo que se reemplaza toda la base", key="ok_demo")
-        if st.button("Cargar datos de demostración", disabled=not ok_demo):
-            if ejecutar(lambda: demo.cargar_demo(ctx.store) or True, "Demostración cargada"):
-                st.rerun()
-        if not ctx.demo_publica:
-            st.divider()
-            st.markdown("**Empezar con datos reales** borra ventas, movimientos y cierres de caja. "
-                        "Puede conservar el catálogo (queda con stock en cero) o borrarlo también.")
-            conservar = st.toggle("Conservar el catálogo de productos", value=True)
-            ok_real = st.checkbox("Entiendo que esto borra las ventas y el stock", key="ok_real")
-            if st.button("Empezar con datos reales", type="primary", disabled=not ok_real):
-                if ejecutar(lambda: demo.empezar_en_limpio(ctx.store, conservar) or True, "Listo para operar"):
+        if tiene_datos_reales(ctx):
+            st.info("Este negocio ya tiene ventas reales: los datos de demostración no se pueden cargar encima.",
+                    icon=":material/shield:")
+        else:
+            st.markdown("**Cargar datos de demostración** reemplaza TODA la base con el catálogo de ejemplo y "
+                        "ventas simuladas.")
+            ok_demo = st.checkbox("Entiendo que se reemplaza toda la base", key="ok_demo")
+            if st.button("Cargar datos de demostración", disabled=not ok_demo):
+                if ejecutar(lambda: demo.cargar_demo(ctx.store) or True, "Demostración cargada"):
                     st.rerun()
+        if not ctx.demo_publica:
+            _empezar_en_limpio(ctx)
 
     st.subheader("Acerca del programa", anchor=False)
     with st.container(border=True):
@@ -87,3 +85,24 @@ def render(ctx: Ctx) -> None:
             "cuadre de caja, reportes en PDF y resumen con IA. Soporte y mejoras con SAVA Care.  \n"
             "SAVA no emite factura electrónica DIAN: trabaja junto al facturador del negocio."
         )
+
+
+def tiene_datos_reales(ctx: Ctx) -> bool:
+    return not ctx.es_demo and not ctx.store.tabla(schema.VENTAS).empty
+
+
+def _empezar_en_limpio(ctx: Ctx) -> None:
+    st.divider()
+    st.markdown("**Empezar con datos reales** borra ventas, movimientos y cierres de caja. "
+                "Puede conservar el catálogo (queda con stock en cero) o borrarlo también.")
+    conservar = st.toggle("Conservar el catálogo de productos", value=True)
+    ok_real = st.checkbox("Entiendo que esto borra las ventas y el stock", key="ok_real")
+    if tiene_datos_reales(ctx):  # con ventas de verdad no basta una casilla
+        nombre = ctx.cfg.get("negocio.nombre", "")
+        st.warning("Este negocio tiene ventas reales. Descargue primero el respaldo y escriba el nombre del negocio "
+                   "para confirmar.", icon=":material/warning:")
+        escrito = st.text_input(f"Escriba «{nombre}»", key="ok_nombre")
+        ok_real = ok_real and escrito.strip().lower() == nombre.strip().lower()
+    if st.button("Empezar con datos reales", type="primary", disabled=not ok_real):
+        if ejecutar(lambda: demo.empezar_en_limpio(ctx.store, conservar) or True, "Listo para operar"):
+            st.rerun()

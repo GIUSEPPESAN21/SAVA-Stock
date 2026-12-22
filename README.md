@@ -1,13 +1,14 @@
 # SAVA Stock · Demo
 
-**▶ Abrir la demo en línea: [sava-stock.streamlit.app](https://sava-stock.streamlit.app)** · Clave de la demo: la que muestra la pantalla de acceso.
+**▶ Abrir la demo en línea: [sava-stock.streamlit.app](https://sava-stock.streamlit.app)** · La clave de la demo la entrega SAVA (no aparece en pantalla).
 
 Demostración pública del plan **SAVA Stock · suscripción** de **SAVA Software**, con un negocio
 **ficticio** («Demo SAVA Stock»): marca propia (vino y oro), catálogo de un estanco con precios de ejemplo
 y 30 días de ventas simuladas que se renuevan solas cada día.
 
 Es una copia para mostrar a posibles clientes: no contiene datos, nombres ni marcas de ningún cliente
-real. El código de cada cliente vive en su propio repositorio.
+real. Los clientes de la suscripción usan **este mismo programa** con su propio enlace (`?n=<enlace>`), su color, su logo y su
+Excel en un repositorio privado: ver [docs/ARQUITECTURA_MULTINEGOCIO.md](docs/ARQUITECTURA_MULTINEGOCIO.md).
 
 > SAVA no emite factura electrónica DIAN. El programa trabaja junto al
 > facturador que use el negocio; el recibo que genera es un comprobante interno.
@@ -28,7 +29,7 @@ La licencia de SAVA Stock agrega usuarios por rol; la suscripción tiene un solo
 
 ### Modo demo pública
 
-Con `DEMO_PUBLICA = "si"` en los secrets, la pantalla de acceso muestra la clave, Ajustes queda
+Con `DEMO_PUBLICA = "si"` en los secrets, la pantalla de acceso avisa que es una demostración (sin mostrar la clave), Ajustes queda
 bloqueado (no se pueden cambiar los datos del negocio ni borrar la base) y la demostración se regenera
 una vez al día. La barra lateral muestra el botón «Quiero SAVA Stock para mi negocio» (WhatsApp de SAVA).
 
@@ -38,6 +39,9 @@ una vez al día. La barra lateral muestra el botón «Quiero SAVA Stock para mi 
 app.py          # solo enrutado, acceso y menú
 views/          # una pantalla por archivo (solo interfaz)
 core/           # lógica de negocio pura y probada, sin Streamlit
+  tenants.py    # negocios (?n=), registro y claves con hash
+  particionado.py  # catálogo + un archivo por mes para cada negocio
+  paleta.py / logo.py  # color y logo de cada negocio
   storage.py    # libro SAVA_STOCK_DB.xlsx en un repo privado de GitHub (API de contenidos, control por sha)
   schema.py     # hojas y columnas de la base
   inventario.py # productos, stock = Σ movimientos, entradas, ajustes, pedido sugerido

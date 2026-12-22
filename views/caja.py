@@ -6,7 +6,8 @@ import streamlit as st
 from core import caja, schema
 from core.money import DineroInvalidoError, parse_pesos
 from core.timeutil import local_date, now_utc
-from views.contexto import Ctx, con_pesos, cop, ejecutar
+from views.contexto import Ctx, cop, ejecutar
+from views.tarjetas import Fila, filas, registros, tarjeta_cierre, tarjetas
 from views.ui import encabezado
 
 
@@ -20,11 +21,7 @@ def render(ctx: Ctx) -> None:
     c1.metric("Vendido en el día", cop(r.total), border=True)
     c2.metric("Ventas", r.num_ventas, border=True)
     c3.metric("Anuladas", r.anuladas, border=True)
-    st.dataframe(
-        [{"Medio de pago": m, "Valor": cop(v)} for m, v in r.por_medio.items()],
-        hide_index=True,
-        width="stretch",
-    )
+    filas(list(r.por_medio.items()), lambda x: Fila(x[0], valor=cop(x[1])))
 
     cierres = ctx.store.tabla(schema.CIERRES_CAJA)
     ya = cierres[cierres["fecha_local"] == dia.isoformat()]
@@ -56,16 +53,5 @@ def render(ctx: Ctx) -> None:
 
     if not cierres.empty:
         st.subheader("Cierres anteriores", anchor=False)
-        st.dataframe(
-            con_pesos(cierres.sort_values("fecha_local", ascending=False)[
-                ["fecha_local", "base_inicial", "ventas_efectivo", "efectivo_esperado", "efectivo_contado",
-                 "diferencia", "ventas_otros_medios", "num_ventas", "nota"]
-            ], "base_inicial", "ventas_efectivo", "efectivo_esperado", "efectivo_contado", "diferencia",
-                "ventas_otros_medios"),
-            hide_index=True,
-            width="stretch",
-            column_config={"fecha_local": "Día", "base_inicial": "Base", "ventas_efectivo": "Ventas efectivo",
-                           "efectivo_esperado": "Esperado", "efectivo_contado": "Contado",
-                           "diferencia": "Diferencia", "ventas_otros_medios": "Otros medios",
-                           "num_ventas": "Ventas", "nota": "Nota"},
-        )
+        anteriores = cierres.sort_values("fecha_local", ascending=False)
+        tarjetas(registros(anteriores), lambda c: tarjeta_cierre(c, cop), "cierres", por_pagina=9)

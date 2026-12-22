@@ -1,5 +1,17 @@
 # Cambios
 
+## 1.3.0 · 22-dic-2026
+- **Varios negocios en el mismo programa**: cada cliente entra por `?n=<enlace>` con su clave, su color, su logo y su propio
+  Excel (un catálogo y un archivo por mes). Se crean en «Negocios» (`?admin=1`), sin repositorio nuevo. Ver
+  `docs/ARQUITECTURA_MULTINEGOCIO.md`.
+- **Protección de los datos**: si GitHub no responde o una parte de la base no se puede leer, el programa se detiene y lo dice;
+  nunca abre una base vacía ni guarda encima. Dos negocios que guardan al tiempo se reintentan solos.
+- **Acceso**: límite de intentos por navegador con tope por hora, sesión que vence sola y cierre de las sesiones con la
+  clave anterior cuando se cambia. La clave de la demo ya no aparece en la portada.
+- **Sin tablas tipo Excel**: inventario, ventas, caja, reportes y centro de inventario usan tarjetas; en la toma de
+  inventario cada producto tiene su casilla «Contado».
+- La tienda general no pide confirmar la mayoría de edad; el estanco sí.
+
 ## 1.2.0 · 12-dic-2026
 - **Centro de inventario** (exclusivo de SAVA Stock), en el nuevo grupo «Inventario profesional» del menú:
   - Salud del inventario: puntaje de 0 a 100, días de cobertura por producto, qué se agota en 7 días, sobrestock

@@ -7,11 +7,22 @@ import plotly.express as px
 import streamlit as st
 
 from core import analisis, ia, reporte_pdf, schema
+from core.paleta import Paleta
 from core.timeutil import hora_colombiana, local_date, now_utc
-from views.contexto import Ctx, con_pesos, cop, inventario, pedido, secreto
+from views.contexto import Ctx, cop, inventario, pedido, secreto
+from views.tarjetas import (
+    AVISO,
+    INFO,
+    NEUTRO,
+    OK,
+    Fila,
+    fecha_corta,
+    fila_vendido,
+    filas,
+    registros,
+)
 from views.ui import encabezado
 
-_PRIMARIO = "#8E1B3A"
 _CFG = {"displayModeBar": False}
 
 
@@ -30,11 +41,16 @@ def _rango(hoy: date) -> tuple[date, date] | None:
     return hoy - timedelta(days=6), hoy
 
 
-def _barras(df, x, y, titulo, horizontal=False):
+def _barras(paleta: Paleta, df, x, y, titulo, horizontal=False):
     fig = px.bar(df, x=y if horizontal else x, y=x if horizontal else y, orientation="h" if horizontal else "v",
-                 title=titulo, color_discrete_sequence=[_PRIMARIO])
-    fig.update_layout(margin=dict(l=10, r=10, t=44, b=10), height=360, font=dict(size=15), xaxis_title=None, yaxis_title=None,
-                      separators=",.")
+                 title=titulo, color_discrete_sequence=[paleta.primario])
+    fig.update_layout(margin=dict(l=10, r=10, t=52, b=10), height=360, font=dict(size=15, family="Inter", color=paleta.tinta),
+                      xaxis_title=None, yaxis_title=None, separators=",.", paper_bgcolor="#FFFFFF",
+                      plot_bgcolor="#FFFFFF", bargap=.28, title=dict(font=dict(size=18, weight=700), x=.02),
+                      hoverlabel=dict(bgcolor=paleta.tinta, font=dict(color="#FFFFFF", family="Inter")))
+    fig.update_xaxes(gridcolor=paleta.linea, zeroline=False)
+    fig.update_yaxes(gridcolor=paleta.linea, zeroline=False)
+    fig.update_traces(marker_cornerradius=6)
     eje = fig.update_xaxes if horizontal else fig.update_yaxes
     eje(tickprefix="$ ", tickformat=",d")
     fig.update_traces(hovertemplate="%{y}: $ %{x:,d}<extra></extra>" if horizontal
@@ -51,24 +67,18 @@ def _analisis_avanzado(ctx: Ctx, r: dict, hoy: date, desde: date, hasta: date) -
     with t1:
         ant_desde, ant_hasta = analisis.periodo_anterior(desde, hasta)
         comp = analisis.comparativo(r["k"], r["anterior"])
-        comp_txt = comp.assign(**{
-            col: [cop(x) if p else f"{int(x):,}".replace(",", ".") for x, p in zip(comp[col], comp["en_pesos"], strict=True)]
-            for col in ("actual", "anterior", "diferencia")
-        })
-        st.dataframe(comp_txt.drop(columns="en_pesos"), hide_index=True, width="stretch",
-                     column_config={"indicador": "Indicador", "actual": f"{desde:%d/%m} a {hasta:%d/%m}",
-                                    "anterior": f"{ant_desde:%d/%m} a {ant_hasta:%d/%m}",
-                                    "diferencia": "Diferencia", "variacion": "Cambio"})
+        st.caption(f"{desde:%d/%m} a {hasta:%d/%m} frente a {ant_desde:%d/%m} a {ant_hasta:%d/%m}")
+        filas(registros(comp), _fila_comparativo)
     with t2:
         abc = r["abc"]
         st.caption("Clase A: pocos productos que hacen el 80 % de las ventas; nunca deben faltar. "
                    "Clase C: poco movimiento; revise si vale la pena tenerlos.")
-        st.dataframe(con_pesos(analisis.resumen_abc(abc), "ventas"), hide_index=True, width="stretch",
-                     column_config={"clase": "Clase", "que_es": "Qué son", "productos": "Productos",
-                                    "ventas": "Ventas", "participacion": "Parte de las ventas"})
-        st.dataframe(con_pesos(abc, "ventas"), hide_index=True, width="stretch", height=300,
-                     column_config={"sku": "Código", "nombre": "Producto", "ventas": "Ventas", "unidades": "Unidades",
-                                    "participacion": "Parte", "clase": "Clase"})
+        filas(registros(analisis.resumen_abc(abc)), lambda x: Fila(
+            f"Clase {x['clase']}: {x['que_es']}", f"{int(x['productos'])} productos", cop(x["ventas"]),
+            f"{x['participacion']} de las ventas"))
+        filas(registros(abc), lambda x: Fila(
+            x["nombre"], f"{x['sku']} · {int(x['unidades'])} und.", cop(x["ventas"]), str(x["participacion"]),
+            etiqueta=(x["clase"], _TONO_CLASE.get(x["clase"], NEUTRO))), "abc", por_pagina=12)
     with t3:
         dias = st.segmented_control("Sin ventas en los últimos", [15, 30, 60], default=30,
                                     format_func=lambda d: f"{d} días", key="dias_quietos") or 30
@@ -82,10 +92,20 @@ def _analisis_avanzado(ctx: Ctx, r: dict, hoy: date, desde: date, hasta: date) -
         else:
             st.metric("Plata quieta en bodega (al costo)", cop(int(quietos["valor_costo"].sum())),
                       help=f"{len(quietos)} productos con existencias y sin ventas en {dias} días.")
-            st.dataframe(con_pesos(quietos, "valor_costo"), hide_index=True, width="stretch",
-                         column_config={"sku": "Código", "nombre": "Producto", "presentacion": "Presentación",
-                                        "stock": "Hay", "valor_costo": "Valor al costo",
-                                        "ultima_venta": st.column_config.TextColumn("Última venta")})
+            filas(registros(quietos), lambda x: Fila(
+                x["nombre"], f"{x['presentacion']} · {x['sku']} · última venta: {fecha_corta(x['ultima_venta']) or 'nunca'}",
+                cop(x["valor_costo"]), f"hay {int(x['stock'])}"), "quietos", por_pagina=12)
+
+
+_TONO_CLASE = {"A": OK, "B": INFO, "C": AVISO}
+
+
+def _fila_comparativo(x: dict) -> Fila:
+    def num(v) -> str:
+        return cop(v) if x["en_pesos"] else f"{int(v):,}".replace(",", ".")
+
+    return Fila(x["indicador"], f"antes {num(x['anterior'])} · diferencia {num(x['diferencia'])}", num(x["actual"]),
+                str(x["variacion"]))
 
 
 def render(ctx: Ctx) -> None:
@@ -135,21 +155,20 @@ def render(ctx: Ctx) -> None:
         return
 
     dias, horas, cats, top, medios = r["dias"], r["horas"], r["cats"], r["top"], r["medios"]
+    p = ctx.paleta
     g1, g2 = st.columns(2)
     if len(dias) > 1:
-        g1.plotly_chart(_barras(dias, "fecha_local", "ventas", "Ventas por día"), width="stretch", config=_CFG)
+        g1.plotly_chart(_barras(p, dias, "fecha_local", "ventas", "Ventas por día"), width="stretch", config=_CFG)
     else:
-        g1.plotly_chart(_barras(medios, "medio_pago", "ventas", "Ventas por medio de pago"), width="stretch", config=_CFG)
+        g1.plotly_chart(_barras(p, medios, "medio_pago", "ventas", "Ventas por medio de pago"), width="stretch", config=_CFG)
     horas_txt = horas.assign(hora=horas["hora"].map(lambda h: f"{h:02d}:00"))
-    g2.plotly_chart(_barras(horas_txt, "hora", "ventas", "¿A qué hora se vende más?"), width="stretch", config=_CFG)
+    g2.plotly_chart(_barras(p, horas_txt, "hora", "ventas", "¿A qué hora se vende más?"), width="stretch", config=_CFG)
     g3, g4 = st.columns(2)
-    g3.plotly_chart(_barras(cats, "categoria", "ventas", "Ventas por categoría", horizontal=True), width="stretch", config=_CFG)
-    g4.plotly_chart(_barras(top, "nombre", "ventas", "Productos más vendidos", horizontal=True), width="stretch", config=_CFG)
+    g3.plotly_chart(_barras(p, cats, "categoria", "ventas", "Ventas por categoría", horizontal=True), width="stretch", config=_CFG)
+    g4.plotly_chart(_barras(p, top, "nombre", "ventas", "Productos más vendidos", horizontal=True), width="stretch", config=_CFG)
 
     st.subheader("Productos más vendidos", anchor=False)
-    st.dataframe(con_pesos(top, "ventas", "utilidad"), hide_index=True, width="stretch",
-                 column_config={"sku": "Código", "nombre": "Producto", "unidades": "Unidades", "ventas": "Ventas",
-                                "utilidad": "Utilidad"})
+    filas(list(enumerate(registros(top), 1)), lambda x: fila_vendido(x[1], cop, x[0]))
 
     _analisis_avanzado(ctx, r, hoy, desde, hasta)
 
@@ -182,7 +201,7 @@ def render(ctx: Ctx) -> None:
     st.download_button(
         "Descargar informe en PDF",
         lambda: reporte_pdf.generar(negocio, desde, hasta, k, top, cats, medios, ped, texto_final,
-                                    hora_colombiana(ahora)),
+                                    hora_colombiana(ahora), ctx.paleta),
         f"informe_{desde}_{hasta}.pdf",
         mime="application/pdf",
         type="primary",

@@ -65,12 +65,21 @@ def test_venta_completa_desde_la_interfaz():
     assert any("Venta V-" in s.value for s in at.success)
 
 
+def _abrir(at: AppTest, pestana: str) -> AppTest:
+    at.session_state["centro_tab"] = pestana
+    at.run()
+    assert not at.exception, at.exception
+    return at
+
+
 def test_centro_de_inventario_kardex_y_precios():
     at = _vista("centro")
     assert any("Salud del inventario" in m.label for m in at.metric)
+    _abrir(at, "Kardex")
     at.selectbox(key="centro_kardex").select_index(0).run()
     assert not at.exception
     assert any(m.label == "Saldo actual" for m in at.metric)
+    _abrir(at, "Precios por categoría")
     at.text_input(key="precios_pct").input("8").run()
     assert not at.exception
     assert any(m.label == "Productos que cambian" for m in at.metric)
@@ -80,7 +89,7 @@ def test_centro_de_inventario_kardex_y_precios():
 
 
 def test_centro_pedido_al_proveedor_genera_texto():
-    at = _vista("centro")
+    at = _abrir(_vista("centro"), "Pedido al proveedor")
     at.text_input(key="ped_prov").input("Distribuidora").run()
     assert not at.exception
     assert any("Hola Distribuidora," in c.value for c in at.code)
@@ -98,3 +107,25 @@ def test_salir_vuelve_al_acceso():
     at.run()
     assert not at.exception
     assert any(t.label == "Clave" for t in at.text_input)
+
+
+def test_toma_de_inventario_con_cajas_ajusta_el_stock():
+    at = _abrir(_vista("centro"), "Toma de inventario")
+    caja = next(n for n in at.number_input if n.label == "Contado")
+    sku, habia = caja.key.removeprefix("toma_"), int(caja.value)
+    caja.set_value(habia + 3).run()
+    assert any(m.label == "Productos con diferencia" and m.value == "1" for m in at.metric)
+    next(b for b in at.button if b.label == "Guardar 1 ajustes").click().run()
+    assert not at.exception, at.exception
+    movimientos = at.session_state["store"].tabla("movimientos")
+    assert movimientos.loc[movimientos["sku"] == sku, "cantidad"].sum() == habia + 3
+
+
+@pytest.mark.parametrize(("modulo", "clave"), [("inventario", "inv_tab"), ("centro", "centro_tab")])
+def test_cada_pestana_abre_sin_error(modulo, clave):
+    # Pestañas perezosas: cada una se arma solo al abrirla, así que hay que abrirlas todas.
+    at = _vista(modulo)
+    for pestana in [t.label for t in at.tabs]:
+        at.session_state[clave] = pestana
+        at.run()
+        assert not at.exception, (pestana, at.exception)
