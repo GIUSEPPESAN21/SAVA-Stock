@@ -5,8 +5,6 @@ Solo se usan selectores `data-testid` estables de Streamlit.
 """
 from __future__ import annotations
 
-import base64
-from functools import cache
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
@@ -122,18 +120,12 @@ SAVA = {
 _RAIZ = Path(__file__).resolve().parent.parent / "assets"
 
 
-@cache
-def _logo_blanco() -> str:
-    """Logo blanco de SAVA como data URI, para usarlo dentro de HTML."""
-    return "data:image/png;base64," + base64.b64encode((_RAIZ / "sava-claro.png").read_bytes()).decode("ascii")
-
-
 def sello_sava(fondo_oscuro: bool = True) -> None:
     """Tarjeta de SAVA (logo, nombre, lema, enlace, WhatsApp e Instagram) para la barra lateral y Ajustes.
 
     `fondo_oscuro` se deja por compatibilidad: la tarjeta trae su propio fondo oscuro de marca.
     """
-    st.html(marca.bloque_html(_logo_blanco(), lateral=fondo_oscuro))
+    st.html(marca.bloque_html(lateral=fondo_oscuro))
 
 
 def enlace_whatsapp(mensaje: str = "") -> str:
