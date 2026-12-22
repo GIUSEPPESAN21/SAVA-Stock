@@ -6,7 +6,7 @@ import io
 import pandas as pd
 import streamlit as st
 
-from core import catalogo, schema
+from core import catalogo, demo, schema
 from core.inventario import (
     ProductoNuevo,
     ajustar_stock,
@@ -17,7 +17,8 @@ from core.inventario import (
     registrar_entrada,
 )
 from core.money import DineroInvalidoError, parse_pesos
-from views.contexto import Ctx, con_pesos, cop, ejecutar, inventario, pedido, stock
+from views.contexto import Ctx, cop, ejecutar, inventario, pedido, stock
+from views.tarjetas import fila_carga, filas, registros, tarjeta_pedido, tarjeta_producto, tarjetas
 from views.ui import encabezado
 
 
@@ -50,22 +51,13 @@ def _selector(ctx: Ctx, key: str, solo_activos: bool = True):
 
 def render(ctx: Ctx) -> None:
     encabezado("Inventario", "Qué hay, qué falta y qué pedir")
-    t = st.tabs(["Existencias", "Qué pedir", "Entrada de mercancía", "Ajuste por conteo", "Nuevo producto",
-                 "Editar producto", "Carga masiva"])
-    with t[0]:
-        _existencias(ctx)
-    with t[1]:
-        _pedido(ctx)
-    with t[2]:
-        _entrada(ctx)
-    with t[3]:
-        _ajuste(ctx)
-    with t[4]:
-        _nuevo(ctx)
-    with t[5]:
-        _editar(ctx)
-    with t[6]:
-        _carga(ctx)
+    # Pestañas perezosas: solo se arma la que está abierta (más rápido en el celular).
+    vistas = {"Existencias": _existencias, "Qué pedir": _pedido, "Entrada de mercancía": _entrada,
+              "Ajuste por conteo": _ajuste, "Nuevo producto": _nuevo, "Editar producto": _editar, "Carga masiva": _carga}
+    for pestana, pintar in zip(st.tabs(list(vistas), key="inv_tab", on_change="rerun"), vistas.values(), strict=True):
+        if pestana.open:
+            with pestana:
+                pintar(ctx)
 
 
 def _existencias(ctx: Ctx) -> None:
@@ -90,27 +82,10 @@ def _existencias(ctx: Ctx) -> None:
                       | (vista["sku"].str.lower() == t)]
     cols = ["sku", "nombre", "presentacion", "categoria", "stock", "stock_minimo", "estado", "precio_venta",
             "precio_paquete", "costo", "margen_pct", "valor_costo", "codigo_barras"]
-    st.dataframe(
-        con_pesos(vista[cols], "precio_venta", "precio_paquete", "costo", "valor_costo"),
-        hide_index=True,
-        width="stretch",
-        height=480,
-        column_config={
-            "sku": "Código",
-            "nombre": "Producto",
-            "presentacion": "Presentación",
-            "categoria": "Categoría",
-            "stock": "Stock",
-            "stock_minimo": "Mínimo",
-            "estado": "Estado",
-            "precio_venta": "Precio und.",
-            "precio_paquete": "Precio paquete",
-            "costo": "Costo",
-            "margen_pct": st.column_config.NumberColumn("Margen", format="%d %%"),
-            "valor_costo": "Valor a costo",
-            "codigo_barras": "Código de barras",
-        },
-    )
+    if vista.empty:
+        st.info("Ningún producto coincide con la búsqueda.")
+    else:
+        tarjetas(registros(vista), lambda r: tarjeta_producto(r, cop), "existencias")
     st.download_button("Descargar inventario en Excel", lambda: _excel(vista[cols], "inventario"), "inventario.xlsx",
                        icon=":material/download:")
 
@@ -123,22 +98,7 @@ def _pedido(ctx: Ctx) -> None:
         st.success("No hay nada que pedir por ahora.")
         return
     st.metric("Costo aproximado del pedido", cop(int(ped["costo_estimado"].sum())))
-    st.dataframe(
-        con_pesos(ped, "costo_estimado"),
-        hide_index=True,
-        width="stretch",
-        column_config={
-            "sku": "Código",
-            "nombre": "Producto",
-            "categoria": "Categoría",
-            "stock": "Hay",
-            "stock_minimo": "Mínimo",
-            "venta_diaria": st.column_config.NumberColumn("Venta diaria", format="%.1f"),
-            "pedir_unidades": "Pedir (und.)",
-            "pedir_paquetes": "Pedir (paquetes)",
-            "costo_estimado": "Costo aprox.",
-        },
-    )
+    tarjetas(registros(ped), lambda r: tarjeta_pedido(r, cop), "pedido")
     st.download_button("Descargar pedido en Excel", lambda: _excel(ped, "pedido"), "pedido_sugerido.xlsx",
                        icon=":material/download:")
 
@@ -186,16 +146,25 @@ def _ajuste(ctx: Ctx) -> None:
                 st.rerun()
 
 
-def _form_producto(prefijo: str, base: dict | None = None) -> dict | None:
+def _categorias(ctx: Ctx) -> list[str]:
+    """Las de un estanco solo si el negocio lo es; siempre las que ya usa (y puede escribir una nueva)."""
+    usadas = {str(c) for c in ctx.store.tabla(schema.PRODUCTOS)["categoria"] if str(c).strip()}
+    sugeridas = schema.CATEGORIAS if ctx.perfil == demo.PERFIL_ESTANCO else schema.CATEGORIAS_GENERALES
+    return sorted(set(sugeridas) | usadas | {"Otros"}, key=lambda c: (c == "Otros", c))
+
+
+def _form_producto(ctx: Ctx, prefijo: str, base: dict | None = None) -> dict | None:
     b = base or {}
     c1, c2 = st.columns(2)
     nombre = c1.text_input("Nombre / marca", value=b.get("nombre", ""), key=f"{prefijo}_nombre",
-                           placeholder="Aguardiente Blanco del Valle")
+                           placeholder="Nombre del producto")
     presentacion = c2.text_input("Presentación", value=b.get("presentacion", ""), key=f"{prefijo}_pres",
-                                 placeholder="Botella 750 ml")
-    cats = list(schema.CATEGORIAS)
+                                 placeholder="Botella 750 ml, bolsa 500 g, talla M…")
+    cats = _categorias(ctx)
     cat_actual = b.get("categoria", "Otros")
-    categoria = c1.selectbox("Categoría", cats, index=cats.index(cat_actual) if cat_actual in cats else len(cats) - 1,
+    categoria = c1.selectbox("Categoría (elija o escriba una nueva)", cats,
+                             index=cats.index(cat_actual) if cat_actual in cats else len(cats) - 1,
+                             accept_new_options=True,
                              key=f"{prefijo}_cat")
     codigo = c2.text_input("Código de barras (escanee o escriba)", value=b.get("codigo_barras", ""),
                            key=f"{prefijo}_cod")
@@ -219,7 +188,7 @@ def _form_producto(prefijo: str, base: dict | None = None) -> dict | None:
     return {
         "nombre": nombre,
         "presentacion": presentacion,
-        "categoria": categoria,
+        "categoria": categoria or "Otros",
         "codigo_barras": codigo,
         "precio_venta": precio,
         "costo": costo,
@@ -230,7 +199,7 @@ def _form_producto(prefijo: str, base: dict | None = None) -> dict | None:
 
 
 def _nuevo(ctx: Ctx) -> None:
-    datos = _form_producto("nuevo")
+    datos = _form_producto(ctx, "nuevo")
     stock_inicial = st.number_input("Stock inicial (unidades)", min_value=0, max_value=100000, value=0)
     if datos is not None and st.button("Crear producto", type="primary"):
         sku = ejecutar(lambda: crear_producto(ctx.store, ProductoNuevo(**datos, stock_inicial=int(stock_inicial))))
@@ -245,7 +214,7 @@ def _editar(ctx: Ctx) -> None:
     p = _selector(ctx, "sel_editar", solo_activos=False)
     if p is None:
         return
-    datos = _form_producto(f"ed_{p['sku']}", p.to_dict())
+    datos = _form_producto(ctx, f"ed_{p['sku']}", p.to_dict())
     activo = st.toggle("Producto activo (se puede vender)", value=int(p["activo"]) == 1, key=f"act_{p['sku']}")
     if datos is not None and st.button("Guardar cambios", type="primary"):
         datos["activo"] = 1 if activo else 0
@@ -270,13 +239,15 @@ def _carga(ctx: Ctx) -> None:
     except Exception:  # noqa: BLE001 - archivo del usuario
         st.error("No pude leer el archivo. Verifique que sea la plantilla en formato .xlsx.")
         return
-    filas, errores = catalogo.validar_carga(df)
-    st.markdown(f"**{len(filas)}** productos listos para cargar · **{len(errores)}** con errores.")
+    listos, errores = catalogo.validar_carga(df)
+    st.markdown(f"**{len(listos)}** productos listos para cargar · **{len(errores)}** con errores.")
     for e in errores[:20]:
         st.warning(e)
-    if filas:
-        st.dataframe(pd.DataFrame(filas).head(50), hide_index=True, width="stretch")
-        if st.button(f"Cargar {len(filas)} productos", type="primary"):
-            skus = ejecutar(lambda: crear_productos_lote(ctx.store, [ProductoNuevo(**f) for f in filas]))
+    if listos:
+        filas(listos[:30], lambda f: fila_carga(f, cop))
+        if len(listos) > 30:
+            st.caption(f"Se muestran 30 de {len(listos)}; se cargan todos.")
+        if st.button(f"Cargar {len(listos)} productos", type="primary"):
+            skus = ejecutar(lambda: crear_productos_lote(ctx.store, [ProductoNuevo(**f) for f in listos]))
             if skus:
                 st.success(f"Se cargaron {len(skus)} productos.")

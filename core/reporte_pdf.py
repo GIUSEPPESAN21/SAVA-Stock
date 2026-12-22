@@ -8,9 +8,7 @@ from fpdf import FPDF
 
 from core.analisis import Kpis
 from core.money import format_cop
-
-AZUL = (30, 54, 96)  # azul SAVA #1E3660
-GRIS = (90, 90, 90)
+from core.paleta import SAVA, Paleta, rgb
 
 
 def _t(texto: object) -> str:
@@ -20,30 +18,31 @@ def _t(texto: object) -> str:
 
 
 class _PDF(FPDF):
-    def __init__(self, negocio: str) -> None:
+    def __init__(self, negocio: str, paleta: Paleta = SAVA) -> None:
         super().__init__(orientation="P", unit="mm", format="Letter")
         self.negocio = negocio
+        self.primario, self.tinta, self.gris = rgb(paleta.primario), rgb(paleta.tinta), rgb(paleta.gris)
         self.set_auto_page_break(auto=True, margin=15)
 
     def header(self) -> None:
         self.set_font("Helvetica", "B", 15)
-        self.set_text_color(*AZUL)
+        self.set_text_color(*self.primario)
         self.cell(0, 8, _t(self.negocio), new_x="LMARGIN", new_y="NEXT")
-        self.set_draw_color(*AZUL)
+        self.set_draw_color(*self.primario)
         self.line(self.l_margin, self.get_y(), self.w - self.r_margin, self.get_y())
         self.ln(3)
 
     def footer(self) -> None:
         self.set_y(-12)
         self.set_font("Helvetica", "", 8)
-        self.set_text_color(*GRIS)
+        self.set_text_color(*self.gris)
         self.cell(0, 5, _t(f"Hecho con SAVA Stock · SAVA Software · página {self.page_no()}"), align="C")
 
 
 def _titulo(pdf: _PDF, texto: str) -> None:
     pdf.ln(2)
     pdf.set_font("Helvetica", "B", 12)
-    pdf.set_text_color(*AZUL)
+    pdf.set_text_color(*pdf.primario)
     pdf.cell(0, 7, _t(texto), new_x="LMARGIN", new_y="NEXT")
     pdf.set_text_color(0, 0, 0)
 
@@ -51,7 +50,7 @@ def _titulo(pdf: _PDF, texto: str) -> None:
 def _tabla(pdf: _PDF, df: pd.DataFrame, columnas: list[tuple[str, str, int, str]]) -> None:
     """columnas: (campo, encabezado, ancho_mm, tipo) con tipo 'txt' | 'int' | 'cop'."""
     pdf.set_font("Helvetica", "B", 9)
-    pdf.set_fill_color(*AZUL)
+    pdf.set_fill_color(*pdf.primario)
     pdf.set_text_color(255, 255, 255)
     for _, enc, ancho, tipo in columnas:
         pdf.cell(ancho, 6, _t(enc), border=0, fill=True, align="L" if tipo == "txt" else "R")
@@ -86,11 +85,12 @@ def generar(
     pedido: pd.DataFrame,
     resumen: str,
     generado_local: str,
+    paleta: Paleta = SAVA,
 ) -> bytes:
-    pdf = _PDF(negocio)
+    pdf = _PDF(negocio, paleta)
     pdf.add_page()
     pdf.set_font("Helvetica", "", 10)
-    pdf.set_text_color(*GRIS)
+    pdf.set_text_color(*pdf.gris)
     pdf.cell(
         0, 6, _t(f"Informe de ventas e inventario · {desde:%d/%m/%Y} a {hasta:%d/%m/%Y} · generado {generado_local}"),
         new_x="LMARGIN", new_y="NEXT",
@@ -132,7 +132,7 @@ def generar(
                          ("costo_estimado", "Costo aprox.", 40, "cop")])
     pdf.ln(4)
     pdf.set_font("Helvetica", "I", 8)
-    pdf.set_text_color(*GRIS)
+    pdf.set_text_color(*pdf.gris)
     pdf.multi_cell(0, 4, _t("Este informe es interno. SAVA no emite factura electrónica DIAN; "
                             "las facturas se emiten con el facturador del negocio."))
     return bytes(pdf.output())

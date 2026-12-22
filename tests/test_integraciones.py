@@ -32,6 +32,8 @@ class _FakeHTTP:
         self.llamadas: list[tuple[str, dict]] = []
 
     def get(self, url, params=None, headers=None, timeout=None):
+        if url.endswith("/repos/org/db"):  # ¿el token ve el repositorio?
+            return _Resp(200)
         self.llamadas.append(("GET", headers))
         if self.data is None:
             return _Resp(404)

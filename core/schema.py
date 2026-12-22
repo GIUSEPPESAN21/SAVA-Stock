@@ -115,6 +115,9 @@ TIPOS_MOVIMIENTO = ("inicial", "entrada", "venta", "anulacion", "ajuste")
 
 MEDIOS_PAGO = ("Efectivo", "Nequi", "Daviplata", "Transferencia", "Datáfono")
 
+CATEGORIAS_GENERALES = ("General", "Alimentos", "Bebidas", "Aseo y hogar", "Cuidado personal", "Papelería",
+                        "Ropa y accesorios", "Tecnología", "Otros")
+# Categorías de un estanco o licorera (también las del catálogo de la demo).
 CATEGORIAS = (
     "Aguardiente",
     "Ron",

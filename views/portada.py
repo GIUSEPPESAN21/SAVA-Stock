@@ -1,7 +1,8 @@
 """Portada de acceso de SAVA: la misma en Basic, Stock y Licencia (solo interfaz).
 
-Por fuera, todos los programas de SAVA se presentan igual: identidad de SAVA (azul #2563EB, tinta #0F172A,
-letra Inter), centrada y simétrica, con lo que trae el plan. Por dentro, cada programa usa su propia marca.
+Por fuera, todos los programas de SAVA se presentan igual: letra Inter, centrada y simétrica, con lo que trae
+el plan. Los colores son las variables `--sb-*` del negocio (azul de SAVA si no tiene marca propia) y, si el
+negocio tiene logo, aparece encima de su nombre.
 CSS con clases propias `.sp-*`, contenedores con `key` (`.st-key-sp_*`) y `data-testid` estables.
 """
 from __future__ import annotations
@@ -17,48 +18,48 @@ import streamlit as st
 from core import sava
 from views import marca
 
-_TINTA = "#0F172A"
-_AZUL = "#2563EB"
-_AZUL_OSCURO = "#1D4ED8"
-_AZUL_SUAVE = "#7FA8FF"
-_AZUL_CLARO = "#EFF4FF"
-_GRIS = "#475569"
-_LINEA = "#E2E8F0"
+_TINTA = "var(--sb-tinta)"
+_AZUL = "var(--sb-primario)"
+_AZUL_OSCURO = "var(--sb-oscuro)"
+_AZUL_SUAVE = "var(--sb-suave)"
+_AZUL_CLARO = "var(--sb-claro)"
+_GRIS = "var(--sb-gris)"
+_LINEA = "var(--sb-linea)"
 _FUENTES = "app/static/fonts"
 
 _CSS = f"""<style>
 @font-face {{ font-family: 'SAVA Inter'; src: url('{_FUENTES}/inter-400.woff2') format('woff2'); font-weight: 400; }}
 @font-face {{ font-family: 'SAVA Inter'; src: url('{_FUENTES}/inter-600.woff2') format('woff2'); font-weight: 600; }}
 @font-face {{ font-family: 'SAVA Inter'; src: url('{_FUENTES}/inter-700.woff2') format('woff2'); font-weight: 700 900; }}
-[data-testid='stApp'], [data-testid='stMain'] {{ background: #F6F8FB !important; }}
+[data-testid='stApp'], [data-testid='stMain'] {{ background: var(--sb-fondo) !important; }}
 [data-testid='stHeader'] {{ background: transparent !important; }}
 .st-key-sp_portada {{ max-width: 1120px; margin: 3.5vh auto 0 auto; }}
 .st-key-sp_portada, .st-key-sp_portada p, .st-key-sp_portada label, .st-key-sp_portada input,
 .st-key-sp_portada button, .st-key-sp_portada h3 {{ font-family: 'SAVA Inter', Inter, system-ui, sans-serif !important; }}
 .sp-hero {{
-  background: linear-gradient(135deg, {_TINTA} 0%, #13306E 58%, {_AZUL_OSCURO} 100%); color: #FFFFFF;
-  border-radius: 24px; padding: 2rem 2.2rem; box-shadow: 0 16px 40px rgba(29,78,216,.22);
+  background: linear-gradient(135deg, {_TINTA} 0%, var(--sb-medio) 58%, {_AZUL_OSCURO} 100%); color: #FFFFFF;
+  border-radius: 24px; padding: 2rem 2.2rem; box-shadow: 0 16px 40px rgba(15,23,42,.22);
   min-height: 690px; display: flex; flex-direction: column; justify-content: center;
 }}
 .sp-hero img {{ height: 64px; width: auto; align-self: flex-start; }}
 .sp-plan {{ display: inline-block; margin-top: 1.2rem; align-self: flex-start; background: rgba(255,255,255,.12);
-  border: 1px solid rgba(255,255,255,.28); color: #DCE6FF; border-radius: 999px; padding: .25rem .85rem;
+  border: 1px solid rgba(255,255,255,.28); color: var(--sb-sobre-oscuro); border-radius: 999px; padding: .25rem .85rem;
   font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }}
 .sp-hero h1 {{ color: #FFFFFF; font-size: 2.05rem; line-height: 1.1; margin: .7rem 0 .45rem 0; font-weight: 800;
   letter-spacing: -.01em; padding: 0; }}
 .sp-hero h1 span {{ color: {_AZUL_SUAVE}; font-size: 1.55rem; font-weight: 700; }}
-.sp-hero p {{ color: #D7E2FF; font-size: 1.04rem; margin: .2rem 0 0 0; }}
+.sp-hero p {{ color: var(--sb-sobre-oscuro); font-size: 1.04rem; margin: .2rem 0 0 0; }}
 .sp-hero ul {{ color: #FFFFFF; margin: 1rem 0 0 0; padding: 0; list-style: none; }}
 .sp-hero li {{ margin: .38rem 0; padding-left: 1.7rem; position: relative; }}
 .sp-hero li::before {{ content: '✓'; position: absolute; left: 0; top: 0; width: 1.2rem; height: 1.2rem;
-  border-radius: 50%; background: rgba(127,168,255,.22); color: {_AZUL_SUAVE}; font-size: .78rem; font-weight: 800;
+  border-radius: 50%; background: rgba(255,255,255,.16); color: {_AZUL_SUAVE}; font-size: .78rem; font-weight: 800;
   display: flex; align-items: center; justify-content: center; margin-top: .15rem; }}
 .sp-nivel {{ margin-top: 1.3rem; }}
 .sp-nivel .sp-barra {{ height: 9px; border-radius: 999px; background: rgba(255,255,255,.16); overflow: hidden; }}
 .sp-nivel .sp-barra span {{ display: block; height: 100%; border-radius: 999px;
   background: linear-gradient(90deg, {_AZUL_SUAVE}, #FFFFFF); }}
-.sp-nivel small {{ display: block; color: #AFC4F7; font-size: .85rem; margin-top: .35rem; }}
-.sp-firma {{ margin-top: 1.1rem; color: #AFC4F7; font-size: .88rem; }}
+.sp-nivel small {{ display: block; color: var(--sb-sobre-oscuro); font-size: .85rem; margin-top: .35rem; }}
+.sp-firma {{ margin-top: 1.1rem; color: var(--sb-sobre-oscuro); font-size: .88rem; }}
 .st-key-sp_login {{
   background: #FFFFFF; border: 1px solid {_LINEA}; border-radius: 24px !important; padding: 1.8rem 1.8rem 1.4rem;
   box-shadow: 0 16px 40px rgba(15,23,42,.08); min-height: 690px !important; justify-content: center !important;
@@ -76,6 +77,7 @@ _CSS = f"""<style>
 .st-key-sp_login [data-testid='stBaseButton-primary']:hover {{ background: {_AZUL_OSCURO} !important; }}
 .sp-sello {{ display: inline-flex; align-items: center; gap: .4rem; background: {_AZUL_CLARO}; color: {_AZUL_OSCURO};
   border-radius: 999px; padding: .28rem .85rem; font-size: .82rem; font-weight: 700; letter-spacing: .02em; }}
+.sp-logo-negocio {{ display: block; max-height: 96px; max-width: 220px; width: auto; margin: .4rem 0 0 0; }}
 .sp-ayuda {{ text-align: center; color: {_GRIS}; font-size: .9rem; margin-top: .4rem; }}
 .sp-ayuda a {{ color: #128C4A; font-weight: 700; text-decoration: none; }}
 @media (max-width: 900px) {{
@@ -127,10 +129,10 @@ def hero_html(logo_sava_blanco: Path) -> str:
 
 
 @contextmanager
-def portada(logo_sava_blanco: Path, negocio: str, pie: bool = True) -> Iterator[None]:
+def portada(logo_sava_blanco: Path, negocio: str, pie: bool = True, logo_negocio: str = "") -> Iterator[None]:
     """Pinta la portada y deja abierto el panel derecho para el formulario de acceso de cada programa.
 
-    `pie=False` cuando el programa ya pinta su propio pie de SAVA.
+    `pie=False` cuando el programa ya pinta su propio pie de SAVA. `logo_negocio`: imagen como data URI.
     """
     st.html(_CSS)
     with st.container(key="sp_portada"):
@@ -144,6 +146,8 @@ def portada(logo_sava_blanco: Path, negocio: str, pie: bool = True) -> Iterator[
             st.html(hero)
         with der, st.container(key="sp_login"):
             st.html(f"<span class='sp-sello'>{escape(sava.PRODUCTO)} · Acceso seguro</span>")
+            if logo_negocio:
+                st.html(f"<img class='sp-logo-negocio' src='{escape(logo_negocio)}' alt='{escape(negocio)}'>")
             st.subheader(negocio, anchor=False)
             yield
             st.html(

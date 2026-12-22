@@ -38,6 +38,7 @@ no da acceso al código ni a otros clientes.
 
 ```toml
 APP_PASSWORD = "clave-solo-para-la-demo"
+MASTER_PASSWORD = "clave-larga-solo-de-sava"   # abre «Negocios» con ?admin=1
 GITHUB_TOKEN = "github_pat_..."
 GITHUB_REPO = "GIUSEPPESAN21/SAVA-Stock-Database"
 GITHUB_BRANCH = "main"
@@ -46,15 +47,17 @@ DEMO_PUBLICA = "si"
 ```
 
 5. Deploy y abrir la app una vez: la demostración se carga sola, se guarda en el repositorio privado
-   y se renueva cada día. Como la clave se ve en la pantalla de acceso, use una que no use en otro lado.
+   y se renueva cada día. La clave no aparece en pantalla: la escribe quien hace la demostración.
 
 Si el repositorio de código es privado, Streamlit pide permiso para leer
 repositorios privados la primera vez.
 
 ## 4. Para un cliente real
 
-No se usa este repositorio: cada cliente tiene sus propios repositorios de código y de datos,
-sin `DEMO_PUBLICA`.
+No se crea otro repositorio ni otra app. Abra `https://sava-stock.streamlit.app/?admin=1` → «Negocios», escriba nombre,
+tipo, color y logo, y entregue el enlace `?n=<enlace>` con su clave (se muestra una sola vez). Sus datos quedan en
+`negocios/<enlace>/` del repositorio privado y `DEMO_PUBLICA` no los afecta. Máximo 3 negocios por repositorio de datos.
+Pasos completos: `docs/ARQUITECTURA_MULTINEGOCIO.md`.
 
 ## Lo que se ve de Streamlit
 
