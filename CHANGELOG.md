@@ -1,5 +1,9 @@
 # Cambios
 
+## Colores y tarjeta de SAVA · 2026-12-22
+- Colores de SAVA: grafito y un solo azul oscuro (#1D4ED8), sin azules claros. Los colores y el logo de cada negocio no cambian.
+- Tarjeta de SAVA nueva: colibrí, nombre, lema, WhatsApp e Instagram, con una franja del color del negocio.
+
 ## 1.3.0 · 22-dic-2026
 - **Varios negocios en el mismo programa**: cada cliente entra por `?n=<enlace>` con su clave, su color, su logo y su propio
   Excel (un catálogo y un archivo por mes). Se crean en «Negocios» (`?admin=1`), sin repositorio nuevo. Ver

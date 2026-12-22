@@ -22,7 +22,8 @@ def test_cualquier_color_deja_los_textos_legibles(color):
 
 
 def test_color_vacio_es_sava_y_uno_malo_se_rechaza():
-    assert paleta.de_color("") is paleta.SAVA is paleta.de_color("#2563eb")
+    assert paleta.de_color("") is paleta.SAVA is paleta.de_color("#1d4ed8")
+    assert paleta.de_color("#2563eb") is paleta.SAVA  # guardado con el azul anterior
     for malo in ("rojo", "#12", "#GGGGGG", "#fff;}body{display:none"):
         with pytest.raises(ValueError):
             paleta.validar_color(malo)

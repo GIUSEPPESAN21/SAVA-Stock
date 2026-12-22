@@ -1,14 +1,14 @@
 # SAVA Stock: identidad oficial de SAVA Software (sitio savasoftware.streamlit.app).
-# Azul #2563EB, tinta #0F172A, fondo suave #F6F8FB y tipografía Inter.
+# Grafito #0D1117, un solo azul #1D4ED8, tinta #0F172A, fondo suave #F6F8FB y tipografía Inter.
 # Es el color por defecto. El color propio de un negocio se pone en «Negocios» y lo aplica core/paleta.py.
 [theme]
 base = "light"
-primaryColor = "#2563EB"
+primaryColor = "#1D4ED8"
 backgroundColor = "#F6F8FB"
-secondaryBackgroundColor = "#EFF4FF"
+secondaryBackgroundColor = "#F1F4F9"
 textColor = "#0F172A"
 linkColor = "#1D4ED8"
-borderColor = "#E2E8F0"
+borderColor = "#DDE3EC"
 font = "Inter"
 headingFont = "Inter"
 codeFont = "monospace"
@@ -20,9 +20,12 @@ headingFontWeights = [800, 700, 700]
 showWidgetBorder = true
 metricValueFontSize = "1.85rem"
 metricValueFontWeight = 700
-dataframeHeaderBackgroundColor = "#0F172A"
+# Avisos informativos en gris azulado (sin azul claro).
+blueBackgroundColor = "#E9EDF5"
+blueTextColor = "#1D4ED8"
+dataframeHeaderBackgroundColor = "#1E232B"
 dataframeHeaderTextColor = "#FFFFFF"
-chartCategoricalColors = ["#2563EB", "#0F172A", "#7FA8FF", "#25D366", "#94A3B8", "#1D4ED8"]
+chartCategoricalColors = ["#1D4ED8", "#1E232B", "#22C55E", "#F59E0B", "#94A3B8", "#7C3AED"]
 
 # Inter autoalojada (licencia SIL Open Font License), servida desde static/fonts/.
 [[theme.fontFaces]]
@@ -50,12 +53,14 @@ weight = "700 900"
 style = "normal"
 
 [theme.sidebar]
-backgroundColor = "#0F172A"
-secondaryBackgroundColor = "#1E293B"
+backgroundColor = "#0D1117"
+secondaryBackgroundColor = "#1E232B"
 textColor = "#E2E8F0"
-primaryColor = "#7FA8FF"
-linkColor = "#7FA8FF"
-borderColor = "#1E293B"
+primaryColor = "#22C55E"
+linkColor = "#22C55E"
+borderColor = "#2D3441"
+blueBackgroundColor = "#1D4ED8"
+blueTextColor = "#FFFFFF"
 
 [server]
 enableXsrfProtection = true

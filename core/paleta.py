@@ -30,8 +30,10 @@ class Paleta:
         return ":root{" + "".join(f"--sb-{k.replace('_', '-')}:{v};" for k, v in self.__dict__.items()) + "}"
 
 
-SAVA = Paleta("#2563EB", "#1D4ED8", "#7FA8FF", "#EFF4FF", "#0F172A", "#13306E", "#475569", "#E2E8F0", "#F6F8FB",
-              "#D7E2FF")
+# Portal de pago y web de SAVA: grafito, un solo azul (el oscuro) y verde para los acentos sobre fondo oscuro.
+SAVA = Paleta("#1D4ED8", "#1E40AF", "#22C55E", "#F1F4F9", "#0D1117", "#1E232B", "#475569", "#DDE3EC", "#F6F8FB",
+              "#E2E8F0")
+_AZUL_ANTERIOR = "#2563EB"  # el azul de SAVA hasta dic-2026: un negocio guardado con él sigue siendo «los colores de SAVA»
 VINO = Paleta("#8E1B3A", "#6E142C", "#E8B04B", "#FBF1F3", "#1C1417", "#3F1622", "#5A4A4F", "#EFE3E6", "#FDFAFA",
               "#F8E3C4")  # marca ficticia de la demo: vino y oro
 
@@ -74,7 +76,7 @@ def _hasta_leerse(color: str, contra: str, hacia: str) -> str:
 def de_color(color: str) -> Paleta:
     """Paleta completa a partir del color de marca del cliente. Vacío = la de SAVA."""
     color = validar_color(color)
-    if not color or color == SAVA.primario:
+    if not color or color in (SAVA.primario, _AZUL_ANTERIOR):
         return SAVA
     primario = _hasta_leerse(color, "#FFFFFF", "#000000")
     tinta = mezclar(primario, "#0B0F17", 0.84)

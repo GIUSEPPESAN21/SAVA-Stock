@@ -37,7 +37,8 @@ _CSS = f"""<style>
 .st-key-sp_portada, .st-key-sp_portada p, .st-key-sp_portada label, .st-key-sp_portada input,
 .st-key-sp_portada button, .st-key-sp_portada h3 {{ font-family: 'SAVA Inter', Inter, system-ui, sans-serif !important; }}
 .sp-hero {{
-  background: linear-gradient(135deg, {_TINTA} 0%, var(--sb-medio) 58%, {_AZUL_OSCURO} 100%); color: #FFFFFF;
+  background: radial-gradient(620px 420px at 100% 0, var(--sb-primario), transparent 70%),
+    linear-gradient(160deg, {_TINTA}, var(--sb-medio)); color: #FFFFFF;
   border-radius: 24px; padding: 2rem 2.2rem; box-shadow: 0 16px 40px rgba(15,23,42,.22);
   min-height: 690px; display: flex; flex-direction: column; justify-content: center;
 }}
@@ -156,4 +157,4 @@ def portada(logo_sava_blanco: Path, negocio: str, pie: bool = True, logo_negocio
                 f"rel='noopener noreferrer'>Escríbanos por WhatsApp {escape(sava.TELEFONO)}</a></div>"
             )
     if pie:
-        st.html(marca.CSS + marca.bloque_html(_logo(logo_sava_blanco)))
+        st.html(marca.CSS + marca.bloque_html())
