@@ -18,7 +18,7 @@ from views.ui import encabezado
 def render(ctx: Ctx) -> None:
     encabezado("Ventas", "Historial, recibos, anulaciones y Excel")
     hoy = local_date(now_utc())
-    c1, c2, c3 = st.columns([1.2, 1, 1])
+    c1, c2, c3 = st.columns([1.1, 0.9, 1.25])
     rango = c1.date_input("Fechas", value=(hoy - timedelta(days=6), hoy), max_value=hoy, format="DD/MM/YYYY")
     if not isinstance(rango, tuple) or len(rango) != 2:
         st.info("Elija la fecha final.")
