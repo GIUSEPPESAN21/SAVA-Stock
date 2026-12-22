@@ -6,13 +6,13 @@ from views import marca
 
 
 def test_lema_nuevo_y_sin_el_viejo():
-    assert sava.LEMA == "SAVA lleva la tecnología a tu negocio para hacerlo crecer"
+    assert sava.LEMA == "SAVA Lleva La Tecnología A Tu Negocio Para Hacerlo Crecer"
     assert "IA para pymes" not in sava.LEMA + sava.FIRMA + marca.CSS
 
 
 def test_tarjeta_de_pie():
     pie = marca.bloque_html()
-    for texto in ("SAVA Software", "tecnología a tu negocio", "savasoftware.streamlit.app", "WhatsApp", "Instagram"):
+    for texto in ("SAVA Software", "Tecnología A Tu Negocio", "savasoftware.streamlit.app", "WhatsApp", "Instagram"):
         assert texto in pie
     assert f"https://wa.me/{sava.WHATSAPP}?text=" in pie and sava.INSTAGRAM in pie
     assert pie.count("target='_blank'") == 3 and "svm-pie" in pie and "svm-derechos" not in pie
