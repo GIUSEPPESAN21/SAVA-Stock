@@ -1,0 +1,13 @@
+{
+  "code": "7702004003508",
+  "product": {
+    "brands": "Marca Ficticia,Otra Marca",
+    "categories_tags": ["en:beverages", "en:carbonated-drinks", "en:sodas"],
+    "image_front_small_url": "https://images.openfoodfacts.org/images/products/770/200/400/3508/front_es.3.200.jpg",
+    "product_name": "Apple soda",
+    "product_name_es": "Gaseosa sabor manzana",
+    "quantity": "400 ml"
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}

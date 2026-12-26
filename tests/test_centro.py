@@ -214,3 +214,19 @@ def test_crear_producto_para_cobertura_de_datos_reales(store):
     crear_producto(store, ProductoNuevo("Hielo", "Hielo", "Bolsa 2 kg", 3000, 1500, stock_inicial=4), ahora=AHORA)
     s = centro.salud_inventario(store.tabla(schema.PRODUCTOS), store.tabla(schema.MOVIMIENTOS), HOY)
     assert s.loc[0, "alerta"] == "Sin ventas" and s.loc[0, "valor_costo"] == 6000
+
+
+def test_centro_valora_los_gramos_a_costo_por_kilo(store):
+    sku = crear_producto(store, ProductoNuevo("Queso", "Otros", "", 18000, 12000, stock_minimo=1000, stock_inicial=2500,
+                                              unidad_venta="kg"), ahora=AHORA)
+    hoy = date(2026, 12, 5)
+    salud = centro.salud_inventario(store.tabla(schema.PRODUCTOS), store.tabla(schema.MOVIMIENTOS), hoy).set_index("sku")
+    assert salud.loc[sku, "valor_costo"] == 30000 and salud.loc[sku, "valor_venta"] == 45000  # 2,5 kg
+    k = centro.kardex(store.tabla(schema.MOVIMIENTOS), sku, "kg")
+    assert k["valor"].tolist() == [30000]
+    inv = tabla_inventario(store.tabla(schema.PRODUCTOS), store.tabla(schema.MOVIMIENTOS))
+    plan = centro.planear_conteo(inv, {sku: 2000})
+    assert plan["valor_diferencia"].tolist() == [-6000]  # 500 g × 12.000/kg
+    ped = pd.DataFrame([{"nombre": "Queso", "pedir_unidades": 1500, "pedir_paquetes": 0, "costo_estimado": 18000,
+                         "unidad_venta": "kg"}])
+    assert "• 1,5 kg de Queso" in centro.texto_pedido(ped, "Demo", hoy)

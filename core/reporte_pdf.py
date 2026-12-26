@@ -6,6 +6,7 @@ from datetime import date
 import pandas as pd
 from fpdf import FPDF
 
+from core import kilo
 from core.analisis import Kpis
 from core.money import format_cop
 from core.paleta import SAVA, Paleta, rgb
@@ -68,10 +69,21 @@ def _tabla(pdf: _PDF, df: pd.DataFrame, columnas: list[tuple[str, str, int, str]
                 txt, al = format_cop(int(v)), "R"
             elif tipo == "int":
                 txt, al = f"{int(v):,}".replace(",", "."), "R"
+            elif tipo == "der":
+                txt, al = str(v)[:20], "R"
             else:
                 txt, al = str(v)[:48], "L"
             pdf.cell(ancho, 6, _t(txt), fill=True, align=al)
         pdf.ln()
+
+
+def _con_cantidad(df: pd.DataFrame, col: str, por_kilo, nueva: str = "cant") -> pd.DataFrame:
+    """Agrega la columna `nueva` con la cantidad para leer: gramos como «1,25 kg» en los productos por kilo."""
+    if df.empty:
+        return df.assign(**{nueva: []})
+    kg = [False] * len(df) if por_kilo is None else [bool(x) for x in por_kilo]
+    return df.assign(**{nueva: [kilo.formato_peso(v) if k else f"{int(v):,}".replace(",", ".")
+                                for v, k in zip(df[col], kg, strict=True)]})
 
 
 def generar(
@@ -118,7 +130,8 @@ def generar(
     pdf.multi_cell(0, 5, _t(resumen))
 
     _titulo(pdf, "Productos más vendidos")
-    _tabla(pdf, top, [("nombre", "Producto", 95, "txt"), ("unidades", "Unidades", 25, "int"),
+    top = _con_cantidad(top, "unidades", top["por_kilo"] if "por_kilo" in top else None)
+    _tabla(pdf, top, [("nombre", "Producto", 95, "txt"), ("cant", "Cantidad", 25, "der"),
                       ("ventas", "Ventas", 35, "cop"), ("utilidad", "Utilidad", 35, "cop")])
     _titulo(pdf, "Ventas por categoría")
     _tabla(pdf, cats, [("categoria", "Categoría", 95, "txt"), ("unidades", "Unidades", 25, "int"),
@@ -127,8 +140,11 @@ def generar(
     _tabla(pdf, medios, [("medio_pago", "Medio de pago", 95, "txt"), ("num", "Ventas", 25, "int"),
                          ("ventas", "Valor", 35, "cop")])
     _titulo(pdf, "Qué pedir al proveedor")
-    _tabla(pdf, pedido, [("nombre", "Producto", 85, "txt"), ("stock", "Stock", 18, "int"),
-                         ("stock_minimo", "Mínimo", 18, "int"), ("pedir_unidades", "Pedir", 18, "int"),
+    kg = pedido["unidad_venta"].map(kilo.es_kg) if "unidad_venta" in pedido else None
+    pedido = _con_cantidad(_con_cantidad(_con_cantidad(pedido, "stock", kg, "c_stock"), "stock_minimo", kg, "c_min"),
+                           "pedir_unidades", kg, "c_pedir")
+    _tabla(pdf, pedido, [("nombre", "Producto", 85, "txt"), ("c_stock", "Stock", 18, "der"),
+                         ("c_min", "Mínimo", 18, "der"), ("c_pedir", "Pedir", 18, "der"),
                          ("costo_estimado", "Costo aprox.", 40, "cop")])
     pdf.ln(4)
     pdf.set_font("Helvetica", "I", 8)

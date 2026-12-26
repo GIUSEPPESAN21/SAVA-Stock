@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
-from core import schema
+from core import codigos, kilo, schema
 from core.money import round_half_up_pesos
 from core.storage import Store, Transaccion
 from core.textos import limpiar
@@ -33,7 +33,8 @@ class ProductoNuevo:
     codigo_barras: str = ""
     unidades_paquete: int = 1
     precio_paquete: int = 0
-    stock_inicial: int = 0
+    stock_inicial: int = 0  # unidades, o gramos si `unidad_venta` es "kg"
+    unidad_venta: str = kilo.UNIDAD  # "unidad" | "kg" (precio y costo por kilo, stock en gramos)
 
 
 # --------------------------------------------------------------- utilidades
@@ -128,7 +129,15 @@ def _agregar_producto(tx: Transaccion, p: ProductoNuevo, ahora: datetime) -> str
         raise InventarioError("Las unidades por paquete deben ser 1 o más.")
     if p.unidades_paquete > 1 and p.precio_paquete <= 0:
         raise InventarioError("Si el producto se vende por paquete, ponga el precio del paquete.")
-    codigo = limpiar(p.codigo_barras, 40)
+    try:
+        unidad = kilo.unidad_valida(p.unidad_venta)
+    except ValueError as exc:
+        raise InventarioError(str(exc)) from exc
+    if unidad == kilo.KG and p.unidades_paquete > 1:
+        raise InventarioError("Un producto por kilo no se vende por paquete: deje 1 unidad por paquete.")
+    if unidad == kilo.KG and p.stock_inicial > kilo.MAX_GRAMOS:
+        raise InventarioError("El stock inicial de un producto por kilo va en gramos (máximo 1.000.000 g).")
+    codigo = limpiar(codigos.normalizar(p.codigo_barras), 40)
     presentacion = limpiar(p.presentacion, 40)
     productos = tx.tabla(schema.PRODUCTOS)
     if codigo and (productos["codigo_barras"] == codigo).any():
@@ -146,6 +155,7 @@ def _agregar_producto(tx: Transaccion, p: ProductoNuevo, ahora: datetime) -> str
                 "nombre": nombre,
                 "categoria": limpiar(p.categoria, 40) or "Otros",
                 "presentacion": presentacion,
+                "unidad_venta": unidad,
                 "precio_venta": p.precio_venta,
                 "costo": p.costo,
                 "stock_minimo": p.stock_minimo,
@@ -175,6 +185,7 @@ CAMPOS_EDITABLES = {
     "unidades_paquete",
     "precio_paquete",
     "activo",
+    "unidad_venta",
 }
 
 
@@ -191,6 +202,18 @@ def editar_producto(store: Store, sku: str, cambios: dict) -> None:
         for campo, valor in cambios.items():
             if campo in schema.COLUMNAS_ENTERAS[schema.PRODUCTOS]:
                 _validar_enteros(**{campo: valor})
+            elif campo == "unidad_venta":
+                try:
+                    valor = kilo.unidad_valida(valor)
+                except ValueError as exc:
+                    raise InventarioError(str(exc)) from exc
+                antes = kilo.unidad_valida(productos.at[i, "unidad_venta"])
+                hay = stock_por_sku(tx.tabla(schema.MOVIMIENTOS)).get(sku, 0)
+                if valor != antes and hay != 0:
+                    raise InventarioError("Para cambiar entre «por unidad» y «por kilo» el stock debe estar en 0 "
+                                          "(haga antes un ajuste por conteo).")
+            elif campo == "codigo_barras":
+                valor = limpiar(codigos.normalizar(valor), 40)
             else:
                 valor = limpiar(valor, 120)
             if campo == "codigo_barras" and valor:
@@ -207,6 +230,8 @@ def editar_producto(store: Store, sku: str, cambios: dict) -> None:
             raise InventarioError("Las unidades por paquete deben ser 1 o más.")
         if int(fila["unidades_paquete"]) > 1 and int(fila["precio_paquete"]) <= 0:
             raise InventarioError("Si el producto se vende por paquete, ponga el precio del paquete.")
+        if kilo.es_kg(fila["unidad_venta"]) and int(fila["unidades_paquete"]) > 1:
+            raise InventarioError("Un producto por kilo no se vende por paquete: deje 1 unidad por paquete.")
         tx.reemplazar(schema.PRODUCTOS, productos)
 
 
@@ -219,7 +244,11 @@ def registrar_entrada(
     nota: str = "",
     ahora: datetime | None = None,
 ) -> None:
-    """Entrada de mercancía (compra al proveedor). Actualiza el costo promedio ponderado."""
+    """Entrada de mercancía (compra al proveedor). Actualiza el costo promedio ponderado.
+
+    En un producto por kilo, `unidades` son GRAMOS y `costo_unitario` es el costo POR KILO: el promedio
+    ponderado por gramos da otra vez un costo por kilo.
+    """
     ahora = ahora or now_utc()
     _validar_enteros(unidades=unidades, costo_unitario=costo_unitario)
     if unidades == 0:
@@ -265,7 +294,12 @@ def tabla_inventario(productos: pd.DataFrame, movimientos: pd.DataFrame, solo_ac
     if solo_activos:
         df = df[df["activo"] == 1]
     df["stock"] = df["sku"].map(lambda s: stock.get(s, 0)).astype("int64")
-    df["valor_costo"] = (df["stock"] * df["costo"]).astype("int64")
+    if "unidad_venta" not in df.columns:
+        df["unidad_venta"] = kilo.UNIDAD
+    df["valor_costo"] = [
+        kilo.valor_a_costo(int(s), int(c), u) for s, c, u in zip(df["stock"], df["costo"], df["unidad_venta"], strict=True)
+    ]
+    df["valor_costo"] = df["valor_costo"].astype("int64")
     df["margen_pct"] = [
         (int(round((pv - c) * 100 / pv)) if pv else 0) for pv, c in zip(df["precio_venta"], df["costo"], strict=True)
     ]
@@ -321,7 +355,8 @@ def pedido_sugerido(
                     "venta_diaria": round(prom, 1),
                     "pedir_unidades": sugerido,
                     "pedir_paquetes": paquetes,
-                    "costo_estimado": sugerido * int(r["costo"]),
+                    "costo_estimado": kilo.valor_a_costo(sugerido, int(r["costo"]), r["unidad_venta"]),
+                    "unidad_venta": kilo.unidad_valida(r["unidad_venta"]),
                 }
             )
     cols = [
@@ -334,6 +369,7 @@ def pedido_sugerido(
         "pedir_unidades",
         "pedir_paquetes",
         "costo_estimado",
+        "unidad_venta",
     ]
     df = pd.DataFrame(filas, columns=cols)
     return df.sort_values(["stock", "venta_diaria"], ascending=[True, False]).reset_index(drop=True)

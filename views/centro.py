@@ -10,7 +10,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from core import centro, schema
+from core import centro, kilo, schema
 from core.inventario import etiqueta, pedido_sugerido
 from core.timeutil import local_date, now_utc
 from views.contexto import Ctx, cop, ejecutar, inventario
@@ -140,7 +140,10 @@ def _kardex(ctx: Ctx) -> None:
     if not elegido:
         return
     sku = opciones[elegido]
-    k = ctx.store.memo(f"kardex_{sku}", lambda: centro.kardex(ctx.store.tabla(schema.MOVIMIENTOS), sku))
+    unidad = str(p.loc[p["sku"] == sku, "unidad_venta"].iloc[0])
+    k = ctx.store.memo(f"kardex_{sku}", lambda: centro.kardex(ctx.store.tabla(schema.MOVIMIENTOS), sku, unidad))
+    if kilo.es_kg(unidad):
+        st.caption("Producto por kilo: entradas, salidas y saldo en gramos (1 kg = 1000 g).")
     if k.empty:
         st.info("Este producto todavía no tiene movimientos.")
         return
@@ -231,8 +234,10 @@ def _cajas_toma(productos: list[dict], contados: dict[str, int]) -> None:
                 ets = [] if dif == 0 else [(f"{'Sobran' if dif > 0 else 'Faltan'} {abs(dif)}", INFO if dif > 0 else PELIGRO)]
                 st.markdown(html_tarjeta(Tarjeta(r["nombre"], f"{r['presentacion']} · {sku}", etiquetas=ets,
                                                  cifra=("sistema", sistema)), plana=True), unsafe_allow_html=True)
-                st.number_input("Contado", min_value=0, max_value=100000, step=1, value=contado, key=f"toma_{sku}",
-                                on_change=_anotar, args=(sku,))
+                por_kilo = kilo.es_kg(r.get("unidad_venta", ""))
+                st.number_input("Contado", min_value=0, max_value=kilo.MAX_GRAMOS if por_kilo else 100000, step=1,
+                                value=contado, key=f"toma_{sku}", on_change=_anotar, args=(sku,),
+                                help="Producto por kilo: escriba los gramos (1 kg = 1000 g)." if por_kilo else None)
     st.caption(f"Mostrando {n} de {len(productos)}")
     c1, c2 = st.columns(2)
     if n < len(productos):

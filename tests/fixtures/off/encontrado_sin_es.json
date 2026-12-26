@@ -1,0 +1,13 @@
+{
+  "code": "3017620422003",
+  "product": {
+    "brands": "Ejemplo",
+    "categories_tags": ["en:breakfasts", "en:spreads", "en:sweet-spreads"],
+    "image_front_small_url": "http://images.openfoodfacts.org/images/products/301/762/042/2003/front_en.200.jpg",
+    "product_name": "=HYPERLINK(\"http://x\")   Crema   de avellanas",
+    "product_name_es": "",
+    "quantity": "400 g"
+  },
+  "status": 1,
+  "status_verbose": "product found"
+}

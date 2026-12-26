@@ -1,5 +1,24 @@
 # Cambios
 
+## 1.4.0 · 26-dic-2026
+- **Escáner con la cámara del celular** (sin IA, sin lector): en Vender e Inventario. Lee EAN-13, EAN-8, UPC-A, UPC-E y
+  Code 128 en el mismo celular (lector nativo del navegador o @zxing/library 0.23.0, Apache-2.0, copiado en el repositorio)
+  y solo envía el número. Plan B: foto del código leída con zxing-cpp; plan C: escribirlo.
+- **Crear producto con código de barras** (Inventario): si el código ya existe abre el producto; si no, sugiere nombre,
+  presentación y categoría con Open Food Facts (solo se envía el código; 15 consultas/min; crédito ODbL). Nunca impide
+  guardar si no lo encuentra.
+- **Venta por kilo**: productos con «Se vende: Por kilo» (precio y costo por kilo, stock en gramos). Pesaje en Vender,
+  total = precio por kilo × gramos ÷ 1000 redondeado mitad arriba, solo con enteros. Recibos, reportes, PDF y pedido
+  muestran «1,25 kg».
+  Centro de inventario (salud, kardex, toma y pedido al proveedor) valora los gramos a costo por kilo.
+- **Códigos de balanza GS1 Colombia**: 24/29 traen el peso en gramos y 25/26/27 el precio; al escanearlos el producto entra
+  con ese peso o precio.
+- Códigos con dígito de control GS1 revisado; el mismo producto se reconoce como UPC-A o EAN-13.
+- Bases viejas sin la columna `unidad_venta` siguen cargando (todo queda «por unidad»). La plantilla de carga masiva trae
+  la columna opcional `unidad_venta`.
+- Nuevos módulos iguales en Stock y Basic: `core/codigos.py`, `core/kilo.py`, `core/escaneo.py`, `core/openfoodfacts.py`,
+  `core/foto_codigo.py`, `views/escaner.py` y `views/escaner_web/`.
+
 ## Colores y tarjeta de SAVA · 2026-12-22
 - Colores de SAVA: grafito y un solo azul oscuro (#1D4ED8), sin azules claros. Los colores y el logo de cada negocio no cambian.
 - Tarjeta de SAVA nueva: logo oficial en blanco, nombre, lema y botones de WhatsApp e Instagram, con una franja del color del negocio.

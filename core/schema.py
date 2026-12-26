@@ -28,6 +28,7 @@ COLUMNAS: dict[str, list[str]] = {
         "nombre",
         "categoria",
         "presentacion",
+        "unidad_venta",
         "precio_venta",
         "costo",
         "stock_minimo",
@@ -111,6 +112,9 @@ COLUMNAS_ENTERAS: dict[str, set[str]] = {
     CONFIG: set(),
 }
 
+# Productos: `unidad_venta` = "unidad" o "kg" (vacío en bases viejas = "unidad"). En los de "kg", precio y costo
+# son POR KILO y el stock, los movimientos y las cantidades vendidas van en GRAMOS (ver `core/kilo.py`).
+# Venta_items.modo: "unidad", "paquete" o "kg" (cantidad y unidades en gramos).
 TIPOS_MOVIMIENTO = ("inicial", "entrada", "venta", "anulacion", "ajuste")
 
 MEDIOS_PAGO = ("Efectivo", "Nequi", "Daviplata", "Transferencia", "Datáfono")

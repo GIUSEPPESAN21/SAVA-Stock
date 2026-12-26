@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from core import kilo
 from core.money import parse_pesos, round_half_up_pesos
 
 RUTA_CATALOGO = Path(__file__).resolve().parent.parent / "data" / "catalogo_estanco_base.csv"
@@ -27,7 +28,11 @@ COLUMNAS_CARGA = [
     "stock_minimo",
     "stock_inicial",
     "codigo_barras",
+    "unidad_venta",
 ]
+# `unidad_venta` es opcional al cargar: las plantillas viejas (sin esa columna) se siguen cargando y todo queda
+# «por unidad». «kg» = se vende por kilo: precio y costo por kilo, stock mínimo y stock inicial en GRAMOS.
+COLUMNA_UNIDAD = "unidad_venta"
 
 
 def leer_catalogo_base(ruta: Path = RUTA_CATALOGO) -> pd.DataFrame:
@@ -62,6 +67,7 @@ def plantilla_carga(catalogo: pd.DataFrame | None = None) -> pd.DataFrame:
             "stock_minimo": cat["stock_minimo"].astype(int),
             "stock_inicial": 0,
             "codigo_barras": "",
+            COLUMNA_UNIDAD: kilo.UNIDAD,
         },
         columns=COLUMNAS_CARGA,
     )
@@ -69,7 +75,7 @@ def plantilla_carga(catalogo: pd.DataFrame | None = None) -> pd.DataFrame:
 
 def validar_carga(df: pd.DataFrame) -> tuple[list[dict], list[str]]:
     """Valida una plantilla llenada. Devuelve (filas válidas, errores por fila)."""
-    faltan = [c for c in COLUMNAS_CARGA if c not in df.columns]
+    faltan = [c for c in COLUMNAS_CARGA if c not in df.columns and c != COLUMNA_UNIDAD]
     if faltan:
         return [], [f"Faltan columnas: {', '.join(faltan)}"]
     filas, errores = [], []
@@ -89,12 +95,16 @@ def validar_carga(df: pd.DataFrame) -> tuple[list[dict], list[str]]:
                 "stock_minimo": parse_pesos(r["stock_minimo"] or 0),
                 "stock_inicial": parse_pesos(r["stock_inicial"] or 0),
                 "codigo_barras": str(r["codigo_barras"]).strip().removesuffix(".0"),
+                "unidad_venta": kilo.unidad_valida(r.get(COLUMNA_UNIDAD, "")),
             }
         except ValueError as exc:
             errores.append(f"Fila {k} ({nombre}): {exc}")
             continue
         if fila["precio_venta"] <= 0:
             errores.append(f"Fila {k} ({nombre}): falta el precio de venta.")
+            continue
+        if fila["unidad_venta"] == kilo.KG and fila["unidades_paquete"] > 1:
+            errores.append(f"Fila {k} ({nombre}): un producto por kilo no se vende por paquete.")
             continue
         if fila["unidades_paquete"] > 1 and fila["precio_paquete"] <= 0:
             errores.append(f"Fila {k} ({nombre}): falta el precio del paquete.")

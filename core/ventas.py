@@ -4,6 +4,9 @@
   descuenta `unidades_paquete` unidades del stock.
 - El stock se revalida DENTRO de la transacción: dos cajas no pueden
   vender la última botella dos veces.
+- Por kilo (`modo="kg"`): la cantidad son GRAMOS y el precio es por kilo; el total se redondea
+  mitad hacia arriba al peso con enteros (`core.kilo`). El stock de esos productos va en gramos.
+- Un código de balanza con precio (25/26/27) fija el total de la línea (`precio_fijo`).
 - SAVA no emite factura electrónica DIAN: el recibo es un comprobante
   interno y el negocio factura con su facturador habitual.
 """
@@ -15,7 +18,7 @@ from urllib.parse import quote
 
 import pandas as pd
 
-from core import schema
+from core import kilo, schema
 from core.inventario import etiqueta, stock_por_sku
 from core.money import format_cop
 from core.storage import Store
@@ -30,8 +33,9 @@ class VentaError(ValueError):
 @dataclass(frozen=True)
 class ItemCarrito:
     sku: str
-    modo: str  # "unidad" | "paquete"
-    cantidad: int
+    modo: str  # "unidad" | "paquete" | "kg"
+    cantidad: int  # unidades o paquetes; GRAMOS si el modo es "kg"
+    precio_fijo: int = 0  # precio que trae un código de balanza (25/26/27); 0 = el del catálogo
 
 
 @dataclass(frozen=True)
@@ -57,13 +61,42 @@ def cotizar(productos: pd.DataFrame, items: list[ItemCarrito]) -> list[Linea]:
         p = fila.iloc[0]
         if int(p["activo"]) != 1:
             raise VentaError(f"«{p['nombre']}» está inactivo.")
+        precio_fijo = it.precio_fijo
+        if isinstance(precio_fijo, bool) or not isinstance(precio_fijo, int) or precio_fijo < 0:
+            raise VentaError("El precio de balanza debe ser un entero en pesos.")
+        por_kilo = kilo.es_kg(p.get("unidad_venta", ""))
+        if por_kilo and it.modo != kilo.KG:
+            raise VentaError(f"«{p['nombre']}» se vende por kilo: indique los gramos.")
+        if it.modo == kilo.KG:
+            if not por_kilo:
+                raise VentaError(f"«{p['nombre']}» no se vende por kilo.")
+            try:
+                gramos = kilo.validar_gramos(it.cantidad)
+            except ValueError as exc:
+                raise VentaError(str(exc)) from exc
+            precio_kilo = int(p["precio_venta"])
+            lineas.append(
+                Linea(
+                    sku=it.sku,
+                    nombre=etiqueta(str(p["nombre"]), str(p["presentacion"])),
+                    modo=kilo.KG,
+                    cantidad=gramos,
+                    unidades=gramos,
+                    precio_unitario=precio_kilo,
+                    total_linea=precio_fijo or kilo.total_por_peso(precio_kilo, gramos),
+                    costo_linea=kilo.total_por_peso(int(p["costo"]), gramos),
+                )
+            )
+            continue
         if it.modo == "paquete":
+            if precio_fijo:
+                raise VentaError("Un código con precio solo se vende por unidad.")
             upp = int(p["unidades_paquete"])
             if upp <= 1:
                 raise VentaError(f"«{p['nombre']}» no se vende por paquete.")
             precio, unidades = int(p["precio_paquete"]), upp * it.cantidad
         elif it.modo == "unidad":
-            precio, unidades = int(p["precio_venta"]), it.cantidad
+            precio, unidades = precio_fijo or int(p["precio_venta"]), it.cantidad
         else:
             raise VentaError(f"Modo de venta inválido: {it.modo}")
         lineas.append(
@@ -94,6 +127,12 @@ def faltantes(lineas: list[Linea], stock: dict[str, int]) -> dict[str, tuple[str
         if unidades > hay:
             out[sku] = (next(linea.nombre for linea in lineas if linea.sku == sku), unidades, hay)
     return out
+
+
+def cantidad_de(lineas: list[Linea], sku: str, n: int) -> str:
+    """`n` como se lee para ese producto: «1,25 kg» si se vende por kilo, «3» si no."""
+    por_kilo = any(linea.sku == sku and linea.modo == kilo.KG for linea in lineas)
+    return kilo.formato_peso(n) if por_kilo else str(int(n))
 
 
 def unidades_por_sku(lineas: list[Linea]) -> dict[str, int]:
@@ -145,8 +184,9 @@ def registrar_venta(
             recibido, cambio = total, 0
 
         por_sku = unidades_por_sku(lineas)
-        for nombre, unidades, disponible in faltantes(lineas, stock_por_sku(tx.tabla(schema.MOVIMIENTOS))).values():
-            raise VentaError(f"No hay stock suficiente de «{nombre}»: pide {unidades}, hay {disponible}.")
+        for sku, (nombre, unidades, disponible) in faltantes(lineas, stock_por_sku(tx.tabla(schema.MOVIMIENTOS))).items():
+            pide, hay = cantidad_de(lineas, sku, unidades), cantidad_de(lineas, sku, disponible)
+            raise VentaError(f"No hay stock suficiente de «{nombre}»: pide {pide}, hay {hay}.")
 
         venta_id = tx.siguiente_id(schema.VENTAS)
         local = ahora.astimezone(BOGOTA)
@@ -255,6 +295,10 @@ def recibo_texto(venta: dict, lineas: list[Linea] | pd.DataFrame, cfg: dict[str,
     f = str(venta["fecha_local"])
     partes += [f"Venta V-{venta['id']} · {f[8:10]}/{f[5:7]}/{f[0:4]} {venta['hora_local']}", "-" * 32]
     for f in filas:
+        if f["modo"] == kilo.KG:
+            partes.append(f"{kilo.formato_peso(f['cantidad'])} {f['nombre']}")
+            partes.append(f"   {format_cop(int(f['total_linea']))} (por kilo {format_cop(int(f['precio_unitario']))})")
+            continue
         unidad = "paq." if f["modo"] == "paquete" else "und."
         partes.append(f"{f['cantidad']} {unidad} {f['nombre']}")
         partes.append(f"   {format_cop(int(f['total_linea']))}")

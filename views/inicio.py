@@ -5,7 +5,7 @@ from datetime import timedelta
 
 import streamlit as st
 
-from core import analisis, caja, centro, demo, schema
+from core import analisis, caja, centro, demo, kilo, schema
 from core.timeutil import hora_colombiana, local_date, now_utc
 from views.contexto import Ctx, cop, ejecutar, inventario, pedido
 from views.tarjetas import Fila, decimal1, fila_medio, fila_vendido, filas, registros
@@ -57,7 +57,7 @@ def render(ctx: Ctx) -> None:
         if top.empty:
             st.info("Todavía no hay ventas hoy. Vaya a **Vender** para registrar la primera.")
         else:
-            filas(registros(top), lambda x: fila_vendido({k: x[k] for k in ("nombre", "unidades", "ventas")}, cop))
+            filas(registros(top), lambda x: fila_vendido({k: x[k] for k in ("nombre", "unidades", "ventas", "por_kilo") if k in x}, cop))
         st.subheader("Ventas por medio de pago", anchor=False)
         filas(registros(analisis.por_medio(v_hoy)), lambda x: fila_medio(x, cop))
     with der:
@@ -81,6 +81,7 @@ def render(ctx: Ctx) -> None:
         else:
             primero = pedido_df.sort_values(["venta_diaria", "pedir_unidades"], ascending=False).head(8)
             filas(registros(primero), lambda x: Fila(
-                x["nombre"], f"Hay {int(x['stock'])} · vende {decimal1(x['venta_diaria'])} al día",
-                f"Pedir {int(x['pedir_unidades'])}"))
+                x["nombre"], f"Hay {kilo.cantidad_texto(x['stock'], x.get('unidad_venta'))} · vende "
+                f"{kilo.cantidad_texto(round(x['venta_diaria']), 'kg') if kilo.es_kg(x.get('unidad_venta')) else decimal1(x['venta_diaria'])}"
+                " al día", f"Pedir {kilo.cantidad_texto(x['pedir_unidades'], x.get('unidad_venta'))}"))
             st.caption(f"Pedido completo ({len(pedido_df)} productos) en Inventario → Qué pedir.")

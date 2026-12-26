@@ -6,7 +6,7 @@ import io
 import pandas as pd
 import streamlit as st
 
-from core import catalogo, demo, schema
+from core import catalogo, codigos, demo, escaneo, kilo, openfoodfacts, schema
 from core.inventario import (
     ProductoNuevo,
     ajustar_stock,
@@ -18,8 +18,11 @@ from core.inventario import (
 )
 from core.money import DineroInvalidoError, parse_pesos
 from views.contexto import Ctx, cop, ejecutar, inventario, pedido, stock
+from views.escaner import cliente_off, escaner
 from views.tarjetas import fila_carga, filas, registros, tarjeta_pedido, tarjeta_producto, tarjetas
 from views.ui import encabezado
+
+USER_AGENT_OFF = "SAVA-Stock/1.0 (soporte SAVA Software)"  # sin datos personales
 
 
 def _excel(df: pd.DataFrame, hoja: str) -> bytes:
@@ -52,7 +55,7 @@ def _selector(ctx: Ctx, key: str, solo_activos: bool = True):
 def render(ctx: Ctx) -> None:
     encabezado("Inventario", "Qué hay, qué falta y qué pedir")
     # Pestañas perezosas: solo se arma la que está abierta (más rápido en el celular).
-    vistas = {"Existencias": _existencias, "Qué pedir": _pedido, "Entrada de mercancía": _entrada,
+    vistas = {"Existencias": _existencias, "Crear con código de barras": _con_codigo, "Qué pedir": _pedido, "Entrada de mercancía": _entrada,
               "Ajuste por conteo": _ajuste, "Nuevo producto": _nuevo, "Editar producto": _editar, "Carga masiva": _carga}
     for pestana, pintar in zip(st.tabs(list(vistas), key="inv_tab", on_change="rerun"), vistas.values(), strict=True):
         if pestana.open:
@@ -110,12 +113,23 @@ def _entrada(ctx: Ctx) -> None:
         return
     upp = int(p["unidades_paquete"])
     hay = stock(ctx).get(p["sku"], 0)
-    st.caption(f"Hay {hay} unidades · costo actual {cop(p['costo'])} por unidad")
+    por_kilo = kilo.es_kg(p["unidad_venta"])
+    if por_kilo:
+        st.caption(f"Hay {kilo.formato_peso(hay)} · costo actual {cop(p['costo'])} por kilo")
+    else:
+        st.caption(f"Hay {hay} unidades · costo actual {cop(p['costo'])} por unidad")
     with st.form("form_entrada", clear_on_submit=True):
         c1, c2 = st.columns(2)
-        modo = c1.radio("Llega por", ["Unidades", f"Paquetes de {upp}"] if upp > 1 else ["Unidades"], horizontal=True)
-        cant = c2.number_input("Cantidad", min_value=1, max_value=10000, value=1, step=1)
-        costo_txt = st.text_input("Costo por unidad (según la factura del proveedor)", value=str(int(p["costo"])))
+        if por_kilo:
+            modo = "Gramos"
+            cant = c1.number_input("Gramos que llegan (1 kg = 1000 g)", min_value=1, max_value=kilo.MAX_GRAMOS,
+                                   value=1000, step=50)
+        else:
+            modo = c1.radio("Llega por", ["Unidades", f"Paquetes de {upp}"] if upp > 1 else ["Unidades"],
+                            horizontal=True)
+            cant = c2.number_input("Cantidad", min_value=1, max_value=10000, value=1, step=1)
+        costo_txt = st.text_input("Costo por kilo (según la factura del proveedor)" if por_kilo else
+                                  "Costo por unidad (según la factura del proveedor)", value=str(int(p["costo"])))
         nota = st.text_input("Proveedor o número de factura (opcional)")
         if st.form_submit_button("Registrar entrada", type="primary"):
             try:
@@ -124,8 +138,9 @@ def _entrada(ctx: Ctx) -> None:
                 st.error("El costo debe ser en pesos sin decimales.")
                 return
             unidades = int(cant) * (upp if modo.startswith("Paquetes") else 1)
+            texto = kilo.formato_peso(unidades) if por_kilo else f"{unidades} unidades"
             if ejecutar(lambda: registrar_entrada(ctx.store, p["sku"], unidades, costo, nota) or True,
-                        f"Entraron {unidades} unidades"):
+                        f"Entraron {texto}"):
                 st.rerun()
 
 
@@ -135,14 +150,17 @@ def _ajuste(ctx: Ctx) -> None:
     if p is None:
         return
     hay = stock(ctx).get(p["sku"], 0)
+    por_kilo = kilo.es_kg(p["unidad_venta"])
     with st.form("form_ajuste", clear_on_submit=True):
-        st.markdown(f"El sistema dice que hay **{hay}**.")
-        contado = st.number_input("¿Cuántas hay en realidad?", min_value=0, max_value=100000, value=int(max(hay, 0)))
+        st.markdown(f"El sistema dice que hay **{kilo.cantidad_texto(hay, p['unidad_venta'])}**.")
+        contado = st.number_input("¿Cuántos gramos hay en realidad? (1 kg = 1000 g)" if por_kilo else
+                                  "¿Cuántas hay en realidad?", min_value=0,
+                                  max_value=kilo.MAX_GRAMOS if por_kilo else 100000, value=int(max(hay, 0)))
         motivo = st.text_input("Motivo", placeholder="Ej.: botella rota al descargar")
         if st.form_submit_button("Guardar ajuste", type="primary"):
             dif = ejecutar(lambda: ajustar_stock(ctx.store, p["sku"], int(contado), motivo))
             if dif is not None:
-                st.toast(f"Ajuste guardado ({dif:+d} unidades)")
+                st.toast(f"Ajuste guardado ({kilo.formato_peso(dif) if por_kilo else f'{dif:+d} unidades'})")
                 st.rerun()
 
 
@@ -168,19 +186,26 @@ def _form_producto(ctx: Ctx, prefijo: str, base: dict | None = None) -> dict | N
                              key=f"{prefijo}_cat")
     codigo = c2.text_input("Código de barras (escanee o escriba)", value=b.get("codigo_barras", ""),
                            key=f"{prefijo}_cod")
+    por_kilo = _unidad_venta(prefijo, b)
     c3, c4, c5 = st.columns(3)
     with c3:
-        precio = _pesos("Precio de venta por unidad", int(b.get("precio_venta", 0)), key=f"{prefijo}_precio")
+        precio = _pesos("Precio por kilo" if por_kilo else "Precio de venta por unidad", int(b.get("precio_venta", 0)),
+                        key=f"{prefijo}_precio")
     with c4:
-        costo = _pesos("Costo por unidad", int(b.get("costo", 0)), key=f"{prefijo}_costo")
-    minimo = c5.number_input("Stock mínimo", min_value=0, max_value=10000, value=int(b.get("stock_minimo", 0)),
+        costo = _pesos("Costo por kilo" if por_kilo else "Costo por unidad", int(b.get("costo", 0)),
+                       key=f"{prefijo}_costo")
+    minimo = c5.number_input("Stock mínimo en gramos" if por_kilo else "Stock mínimo", min_value=0,
+                             max_value=kilo.MAX_GRAMOS if por_kilo else 10000, value=int(b.get("stock_minimo", 0)),
                              key=f"{prefijo}_min")
-    c6, c7 = st.columns(2)
-    upp = c6.number_input("Unidades por paquete (1 = no se vende por paquete)", min_value=1, max_value=100,
-                          value=int(b.get("unidades_paquete", 1)), key=f"{prefijo}_upp",
-                          help="Six-pack = 6, canasta = 30, paca = 24…")
-    with c7:
-        precio_paq = _pesos("Precio del paquete", int(b.get("precio_paquete", 0)), key=f"{prefijo}_ppaq")
+    if por_kilo:
+        upp, precio_paq = 1, 0
+    else:
+        c6, c7 = st.columns(2)
+        upp = c6.number_input("Unidades por paquete (1 = no se vende por paquete)", min_value=1, max_value=100,
+                              value=int(b.get("unidades_paquete", 1)), key=f"{prefijo}_upp",
+                              help="Six-pack = 6, canasta = 30, paca = 24…")
+        with c7:
+            precio_paq = _pesos("Precio del paquete", int(b.get("precio_paquete", 0)), key=f"{prefijo}_ppaq")
     if None in (precio, costo, precio_paq):
         return None
     if precio and costo and costo >= precio:
@@ -195,18 +220,121 @@ def _form_producto(ctx: Ctx, prefijo: str, base: dict | None = None) -> dict | N
         "stock_minimo": int(minimo),
         "unidades_paquete": int(upp),
         "precio_paquete": precio_paq,
+        "unidad_venta": kilo.KG if por_kilo else kilo.UNIDAD,
     }
+
+
+_OPCIONES_UNIDAD = {"Por unidad": kilo.UNIDAD, "Por kilo (en la balanza)": kilo.KG}
+
+
+def _unidad_venta(prefijo: str, b: dict) -> bool:
+    """Elige cómo se vende. Devuelve True si es por kilo (precio y costo por kilo, stock en gramos)."""
+    actual = "Por kilo (en la balanza)" if kilo.es_kg(b.get("unidad_venta", "")) else "Por unidad"
+    elegido = st.radio("Se vende", list(_OPCIONES_UNIDAD), index=list(_OPCIONES_UNIDAD).index(actual), horizontal=True,
+                       key=f"{prefijo}_unidad",
+                       help="Por kilo: queso, carne, fruta, granos a granel. El precio es por kilo y el stock se lleva "
+                            "en gramos (1 kg = 1000 g).")
+    return _OPCIONES_UNIDAD[elegido] == kilo.KG
+
+
+def _stock_inicial(datos: dict | None, key: str) -> int:
+    if datos is not None and datos["unidad_venta"] == kilo.KG:
+        return int(st.number_input("Stock inicial en gramos (1 kg = 1000 g)", min_value=0, max_value=kilo.MAX_GRAMOS,
+                                   value=0, step=100, key=key))
+    return int(st.number_input("Stock inicial (unidades)", min_value=0, max_value=100000, value=0, key=key))
 
 
 def _nuevo(ctx: Ctx) -> None:
     datos = _form_producto(ctx, "nuevo")
-    stock_inicial = st.number_input("Stock inicial (unidades)", min_value=0, max_value=100000, value=0)
+    stock_inicial = _stock_inicial(datos, "nuevo_stock_inicial")
     if datos is not None and st.button("Crear producto", type="primary"):
         sku = ejecutar(lambda: crear_producto(ctx.store, ProductoNuevo(**datos, stock_inicial=int(stock_inicial))))
         if sku:
             st.success(f"Producto creado con código {sku}.")
             for k in list(st.session_state):
                 if str(k).startswith("nuevo_"):
+                    del st.session_state[k]
+
+
+def _etiqueta_selector(r) -> str:
+    return f"{etiqueta(r['nombre'], r['presentacion'])} ({r['sku']})"
+
+
+def _abrir_para_editar(r) -> None:
+    st.session_state["inv_tab"] = "Editar producto"
+    st.session_state["sel_editar"] = _etiqueta_selector(r)
+
+
+def _sugerencia_off(ctx: Ctx, codigo: str) -> openfoodfacts.Consulta:
+    """Consulta Open Food Facts UNA vez por código y sesión (y el cliente guarda la respuesta para todo el servidor)."""
+    clave = f"cb_off_{codigo}"
+    if clave not in st.session_state:
+        with st.spinner("Buscando el nombre en Open Food Facts…"):
+            st.session_state[clave] = cliente_off(USER_AGENT_OFF).consultar(codigo)
+    return st.session_state[clave]
+
+
+def _mostrar_sugerencia(res: openfoodfacts.Consulta) -> None:
+    p = res.producto
+    if p is None:
+        st.info(res.mensaje or "Sin sugerencia: escriba los datos.", icon=":material/edit:")
+        return
+    with st.container(border=True):
+        c1, c2 = st.columns([1, 4], vertical_alignment="center")
+        if p.imagen:
+            c1.image(p.imagen, width=80)  # se muestra desde Open Food Facts (https); no se guarda
+        c2.markdown("**Sugerencia de Open Food Facts** (revísela antes de guardar)")
+        c2.text(" · ".join(x for x in (p.nombre, p.marca, p.cantidad) if x))
+        c2.caption(f"[{openfoodfacts.CREDITO}]({openfoodfacts.FUENTE}) · fotos CC BY-SA")
+
+
+def _con_codigo(ctx: Ctx) -> None:
+    st.caption("Escanee el producto con la cámara o escriba el código. Si ya existe, lo abro; si no, busco el nombre "
+               "en Open Food Facts y usted completa precio, costo y stock.")
+    leido = escaner("inv_crear", ctx.paleta)
+    if leido:
+        st.session_state["cb_codigo"] = leido
+    escrito = st.text_input("Código de barras", key="cb_codigo", placeholder="Escanee o escriba: 7702004003508",
+                            icon=":material/barcode:")
+    lectura = codigos.leer(escrito)
+    if not lectura.codigo:
+        return
+    if lectura.mensaje:
+        (st.warning if lectura.formato else st.info)(lectura.mensaje)
+    if lectura.formato and not lectura.valido:
+        return
+    codigo = lectura.codigo
+    productos = ctx.store.tabla(schema.PRODUCTOS)
+    existentes = escaneo.buscar_codigo(productos, codigo, solo_activos=False)
+    if existentes.empty and lectura.variable:
+        existentes = escaneo.buscar_articulo(productos, lectura.variable.articulo)
+    if not existentes.empty:
+        r = existentes.iloc[0]
+        st.success(f"Este código ya es de «{etiqueta(r['nombre'], r['presentacion'])}» ({r['sku']}).",
+                   icon=":material/inventory_2:")
+        st.button("Abrir el producto para editarlo", type="primary", on_click=_abrir_para_editar, args=(r,),
+                  icon=":material/edit:")
+        return
+    base = {"codigo_barras": codigo}
+    if lectura.variable:
+        st.info("Es un código de balanza: el producto se crea con el código del artículo "
+                f"{lectura.variable.articulo} y se vende por kilo.")
+        base.update(codigo_barras=lectura.variable.articulo, unidad_venta=kilo.KG)
+    elif lectura.formato:
+        res = _sugerencia_off(ctx, codigo)
+        _mostrar_sugerencia(res)
+        if res.producto:
+            base.update(nombre=openfoodfacts.nombre_sugerido(res.producto), presentacion=res.producto.cantidad,
+                        categoria=openfoodfacts.categoria_sugerida(res.producto.categorias, _categorias(ctx)) or "Otros")
+    prefijo = f"cb_{codigo}"
+    datos = _form_producto(ctx, prefijo, base)
+    stock_inicial = _stock_inicial(datos, f"{prefijo}_stock_inicial")
+    if datos is not None and st.button("Crear producto", type="primary", key=f"{prefijo}_crear"):
+        sku = ejecutar(lambda: crear_producto(ctx.store, ProductoNuevo(**datos, stock_inicial=stock_inicial)))
+        if sku:
+            st.success(f"Producto creado con código {sku}.")
+            for k in list(st.session_state):
+                if str(k).startswith("cb_"):
                     del st.session_state[k]
 
 

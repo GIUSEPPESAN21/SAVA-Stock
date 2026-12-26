@@ -16,6 +16,8 @@ from html import escape
 
 import streamlit as st
 
+from core.kilo import KG, es_kg, formato_peso
+
 CSS = """<style>
 .sj-rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(255px, 1fr)); gap: .75rem; margin: .2rem 0 .4rem; }
 .sj-tj { background: #FFFFFF; border: 1px solid var(--sb-linea); border-radius: 14px; padding: .8rem .95rem;
@@ -243,6 +245,13 @@ def tarjeta_pedido(r: dict, cop: Callable[[object], str]) -> Tarjeta:
     stock, minimo = int(r["stock"]), int(r["stock_minimo"])
     ets = [("Agotado", PELIGRO)] if stock <= 0 else ([("Bajo mínimo", AVISO)] if stock <= minimo else [])
     paq = int(r.get("pedir_paquetes") or 0)
+    if es_kg(r.get("unidad_venta", "")):
+        return Tarjeta(
+            titulo=r["nombre"], subtitulo=f"{r['categoria']} · {r['sku']} · por kilo",
+            cifra=("pedir", formato_peso(r["pedir_unidades"])), etiquetas=ets,
+            datos=[("Hay", formato_peso(stock)), ("Mínimo", formato_peso(minimo)),
+                   ("Venta diaria", formato_peso(round(float(r["venta_diaria"])))), ("Costo aprox.", cop(r["costo_estimado"]))],
+        )
     return Tarjeta(
         titulo=r["nombre"],
         subtitulo=f"{r['categoria']} · {r['sku']}",
@@ -267,6 +276,8 @@ def tarjeta_venta(v: dict, cop: Callable[[object], str]) -> Tarjeta:
 def fila_item(i: dict, cop: Callable[[object], str]) -> Fila:
     """Un renglón del recibo."""
     cant, und = int(i["cantidad"]), int(i["unidades"])
+    if i["modo"] == KG:
+        return Fila(i["nombre"], f"{formato_peso(cant)} · {cop(i['precio_unitario'])} por kilo", cop(i["total_linea"]))
     por = f"{cant} paq. · {und} und." if i["modo"] == "paquete" else f"{und} und."
     return Fila(i["nombre"], f"{por} · {cop(i['precio_unitario'])} c/u", cop(i["total_linea"]))
 
@@ -289,15 +300,19 @@ def tarjeta_producto(r: dict, cop: Callable[[object], str], margen_bajo: int = 1
     ets = [(r["estado"], tono(r["estado"]))]
     if int(r["precio_venta"]) and int(r["margen_pct"]) < margen_bajo:
         ets.append(("Margen bajo", AVISO))
-    datos = [("Precio und.", cop(r["precio_venta"]))]
+    por_kilo = es_kg(r.get("unidad_venta", ""))
+    if por_kilo:
+        ets.append(("Por kilo", INFO))
+    datos = [("Precio kilo" if por_kilo else "Precio und.", cop(r["precio_venta"]))]
     if int(r["precio_paquete"]):
         datos.append((f"Paquete x{int(r['unidades_paquete'])}", cop(r["precio_paquete"])))
-    datos += [("Costo", cop(r["costo"])), ("Margen", f"{int(r['margen_pct'])} %"),
-              ("Mínimo", int(r["stock_minimo"])), ("Valor a costo", cop(r["valor_costo"]))]
+    datos += [("Costo kilo" if por_kilo else "Costo", cop(r["costo"])), ("Margen", f"{int(r['margen_pct'])} %"),
+              ("Mínimo", formato_peso(r["stock_minimo"]) if por_kilo else int(r["stock_minimo"])),
+              ("Valor a costo", cop(r["valor_costo"]))]
     codigo = str(r.get("codigo_barras") or "").strip()
     return Tarjeta(
         titulo=r["nombre"], subtitulo=" · ".join(x for x in (str(r["presentacion"]), str(r["categoria"])) if x),
-        cifra=("en stock", int(r["stock"])), etiquetas=ets, datos=datos,
+        cifra=("en stock", formato_peso(r["stock"]) if por_kilo else int(r["stock"])), etiquetas=ets, datos=datos,
         nota=f"Código {r['sku']}" + (f" · barras {codigo}" if codigo else ""),
     )
 
@@ -312,7 +327,8 @@ def fila_carga(f: dict, cop: Callable[[object], str]) -> Fila:
 def fila_vendido(r: dict, cop: Callable[[object], str], puesto: int = 0) -> Fila:
     """Un producto de «Más vendidos»."""
     utilidad = f"utilidad {cop(r['utilidad'])}" if "utilidad" in r else ""
-    return Fila(f"{puesto}. {r['nombre']}" if puesto else r["nombre"], unidades(r["unidades"]), cop(r["ventas"]), utilidad)
+    cuanto = formato_peso(r["unidades"]) if bool(r.get("por_kilo", False)) else unidades(r["unidades"])
+    return Fila(f"{puesto}. {r['nombre']}" if puesto else r["nombre"], cuanto, cop(r["ventas"]), utilidad)
 
 
 def fila_medio(r: dict, cop: Callable[[object], str]) -> Fila:

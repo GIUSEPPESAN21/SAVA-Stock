@@ -19,7 +19,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 import pandas as pd
 
-from core import schema
+from core import kilo, schema
 from core.inventario import InventarioError, _mov, etiqueta, tabla_inventario
 from core.money import format_cop, round_half_up_pesos
 from core.storage import Store
@@ -99,8 +99,8 @@ def salud_inventario(productos: pd.DataFrame, movimientos: pd.DataFrame, hoy: da
             "costo": costo,
             "precio_venta": precio,
             "margen_pct": int(r.margen_pct),
-            "valor_costo": max(stock, 0) * costo,
-            "valor_venta": max(stock, 0) * precio,
+            "valor_costo": kilo.valor_a_costo(max(stock, 0), costo, r.unidad_venta),
+            "valor_venta": kilo.valor_a_costo(max(stock, 0), precio, r.unidad_venta),
             "alerta": _alerta(stock, cobertura, precio, costo, int(r.margen_pct), vd > 0),
         })
     df = pd.DataFrame(filas, columns=columnas)
@@ -154,8 +154,11 @@ def resumen_salud(salud: pd.DataFrame) -> ResumenSalud:
 
 
 # ----------------------------------------------------------------------- kardex
-def kardex(movimientos: pd.DataFrame, sku: str) -> pd.DataFrame:
-    """Movimientos de un producto en orden, con entrada, salida y saldo después de cada uno."""
+def kardex(movimientos: pd.DataFrame, sku: str, unidad_venta: str = kilo.UNIDAD) -> pd.DataFrame:
+    """Movimientos de un producto en orden, con entrada, salida y saldo después de cada uno.
+
+    En un producto por kilo las cantidades son gramos y el costo es por kilo (`valor` ya lo tiene en cuenta).
+    """
     columnas = ["fecha", "movimiento", "referencia", "nota", "entrada", "salida", "saldo", "costo_unitario",
                 "valor"]
     m = movimientos[movimientos["sku"] == sku]
@@ -172,7 +175,8 @@ def kardex(movimientos: pd.DataFrame, sku: str) -> pd.DataFrame:
         "salida": (-cant).clip(lower=0),
         "saldo": cant.cumsum(),
         "costo_unitario": m["costo_unitario"].astype("int64"),
-        "valor": (cant * m["costo_unitario"].astype("int64")).astype("int64"),
+        "valor": pd.Series([kilo.valor_a_costo(int(c), int(u), unidad_venta)
+                            for c, u in zip(cant, m["costo_unitario"], strict=True)], dtype="int64"),
     })[columnas]
 
 
@@ -191,7 +195,8 @@ def planear_conteo(inventario: pd.DataFrame, conteos: dict[str, int]) -> pd.Data
         dif = contado - int(r["stock"])
         if dif:
             filas.append({"sku": sku, "nombre": etiqueta(r["nombre"], r["presentacion"]), "sistema": int(r["stock"]),
-                          "contado": contado, "diferencia": dif, "valor_diferencia": dif * int(r["costo"])})
+                          "contado": contado, "diferencia": dif,
+                          "valor_diferencia": kilo.valor_a_costo(dif, int(r["costo"]), r.get("unidad_venta", ""))})
     return pd.DataFrame(filas, columns=columnas)
 
 
@@ -297,6 +302,8 @@ def texto_pedido(pedido: pd.DataFrame, negocio: str, hoy: date, proveedor: str =
     lineas = [saludo, f"este es el pedido de {limpiar(negocio, 80) or 'mi negocio'} del {hoy:%d/%m/%Y}:", ""]
     for r in pedido.itertuples():
         paquetes = f" ({int(r.pedir_paquetes)} paq.)" if int(r.pedir_paquetes) > 0 else ""
-        lineas.append(f"• {int(r.pedir_unidades)} und. de {r.nombre}{paquetes}")
+        cuanto = (kilo.formato_peso(r.pedir_unidades) if kilo.es_kg(getattr(r, "unidad_venta", ""))
+                  else f"{int(r.pedir_unidades)} und.")
+        lineas.append(f"• {cuanto} de {r.nombre}{paquetes}")
     lineas += ["", f"Total aproximado a costo: {format_cop(int(pedido['costo_estimado'].sum()))}.", "Gracias."]
     return "\n".join(lineas)

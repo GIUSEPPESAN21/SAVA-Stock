@@ -50,6 +50,27 @@ Si encuentras una falla, no abras un issue público. Escríbenos por WhatsApp a 
 - [ ] Cambios en acceso, pagos, datos personales o secretos llevan una prueba nueva que lo cubra.
 - [ ] Después de unir a `main`, se reinicia la app en Streamlit Cloud (*Reboot app*) y se verifica que abra.
 
+## Cámara, códigos de barras y Open Food Facts (dic-2026)
+
+- **Cámara en vivo** (`views/escaner_web/`): el permiso de la cámara lo pide el navegador y solo se usa dentro del
+  navegador, cuando la persona toca «Escanear». La imagen se decodifica en el mismo equipo; al servidor **solo llega el
+  texto del código**. La cámara se apaga al leer un código, al cerrar o cambiar de pestaña y a los 90 segundos sin
+  lectura. No se graba ni se guarda ninguna imagen. Funciona solo en https (Streamlit Cloud lo es).
+- **Foto del código** (plan B, `st.camera_input`): la foto viaja al servidor de la app solo para leer el número con
+  zxing-cpp, se procesa en memoria (máximo 8 MB) y se descarta; nunca va a la base ni al repositorio.
+- **Open Food Facts**: la consulta envía **solo el código de barras** (GET a `world.openfoodfacts.org`, `timeout` de
+  5 s, sin redirecciones, encabezado `User-Agent` del programa sin datos personales). Se respeta su límite de
+  15 consultas de producto por minuto por IP y cada respuesta se guarda en memoria por código. Todo texto que llega pasa
+  por `core.textos.limpiar()` y se muestra como texto (nunca como HTML). La foto del producto solo se muestra si su
+  dirección es https y de `openfoodfacts.org`; no se descarga ni se guarda. Si la consulta falla, el producto se crea
+  igual.
+- **Componentes de terceros** (copiados en el repositorio, sin CDN; detalle en `THIRD_PARTY_LICENSES.md`):
+  - `@zxing/library` 0.23.0, Apache-2.0: `views/escaner_web/zxing-library-0.23.0.min.js` (archivo `umd/index.min.js`
+    del paquete de npm, sin cambios; sha512 del paquete verificado contra el registro de npm) y su licencia en
+    `views/escaner_web/LICENSE-zxing-library.txt`.
+  - `zxing-cpp` 3.2.2 (Python), Apache-2.0, desde ruedas ya compiladas de PyPI.
+  - Datos de Open Food Facts: base de datos ODbL e imágenes CC BY-SA; el crédito aparece donde se muestra la sugerencia.
+
 ## Pasos de cuenta (los hace el dueño de SAVA)
 
 - GitHub → Settings → *Code security*: activar *Dependabot alerts*, *Dependabot security updates*, *Secret scanning* y *Push protection*.

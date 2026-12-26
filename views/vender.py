@@ -10,13 +10,14 @@ from datetime import timedelta
 
 import streamlit as st
 
-from core import analisis, schema
+from core import analisis, codigos, escaneo, kilo, schema
 from core.inventario import buscar
 from core.money import DineroInvalidoError, parse_pesos
 from core.timeutil import local_date, now_utc
 from core.ventas import (
     ItemCarrito,
     VentaError,
+    cantidad_de,
     cotizar,
     enlace_whatsapp,
     faltantes,
@@ -24,6 +25,7 @@ from core.ventas import (
     registrar_venta,
 )
 from views.contexto import Ctx, cop, ejecutar, productos_activos, stock
+from views.escaner import escaner
 from views.ui import encabezado
 
 _CARRO = "carrito"
@@ -33,13 +35,25 @@ def _carrito() -> list[dict]:
     return st.session_state.setdefault(_CARRO, [])
 
 
-def _agregar(sku: str, modo: str, cantidad: int = 1) -> None:
+def _agregar(sku: str, modo: str, cantidad: int = 1, precio_fijo: int = 0) -> None:
     carro = _carrito()
+    if modo == kilo.KG or precio_fijo:
+        # Cada pesada (o código de balanza con precio) es su propio renglón: no se suma con otro.
+        item = {"sku": sku, "modo": modo, "cantidad": cantidad}
+        if precio_fijo:
+            item["precio_fijo"] = precio_fijo
+        carro.append(item)
+        return
     for it in carro:
-        if it["sku"] == sku and it["modo"] == modo:
+        if it["sku"] == sku and it["modo"] == modo and not it.get("precio_fijo"):
             it["cantidad"] += cantidad
             return
     carro.append({"sku": sku, "modo": modo, "cantidad": cantidad})
+
+
+def _fijo(it: dict) -> bool:
+    """Renglones que no se cambian con + y −: pesadas y códigos de balanza con precio."""
+    return it["modo"] == kilo.KG or bool(it.get("precio_fijo"))
 
 
 def _quitar(k: int) -> None:
@@ -50,7 +64,7 @@ def _quitar(k: int) -> None:
 
 def _cambiar(k: int, delta: int) -> None:
     carro = _carrito()
-    if 0 <= k < len(carro):
+    if 0 <= k < len(carro) and not _fijo(carro[k]):
         carro[k]["cantidad"] = max(1, carro[k]["cantidad"] + delta)
 
 
@@ -58,15 +72,63 @@ def _vaciar() -> None:
     st.session_state[_CARRO] = []
 
 
+def _procesar_codigo(productos, texto: str, desde_camara: bool = False) -> bool:
+    """Agrega a la cuenta lo que dice un código escaneado. True si lo entendió (y el campo de búsqueda se limpia)."""
+    r = escaneo.interpretar(productos, texto)
+    item = escaneo.item_carrito(r)
+    if item:
+        _agregar(item["sku"], item["modo"], item["cantidad"], item.get("precio_fijo", 0))
+        cuanto = f" · {kilo.formato_peso(r.gramos)}" if r.gramos else ""
+        precio = f" · {cop(r.precio)}" if r.precio else ""
+        st.session_state["aviso_escaner"] = f"Agregado: {r.nombre}{cuanto}{precio}"
+        return True
+    if r.tipo == escaneo.PRODUCTO:
+        fila = productos[productos["sku"] == r.sku].iloc[0]
+        if kilo.es_kg(fila["unidad_venta"]):
+            st.session_state["pesar_sku"] = r.sku  # se pide el peso antes de agregarlo
+        else:
+            _agregar(r.sku, "unidad")
+            st.session_state["aviso_escaner"] = f"Agregado: {r.nombre}"
+        return True
+    # Lo escrito que no es un código se sigue buscando por nombre; lo de la cámara o de balanza sí se avisa.
+    if r.tipo == escaneo.INVALIDO or (r.tipo == escaneo.NO_EXISTE and (desde_camara or codigos.medida_variable(r.codigo))):
+        st.session_state["aviso_error"] = r.mensaje + (" Créelo en Inventario → «Crear con código de barras»."
+                                                       if r.tipo == escaneo.NO_EXISTE else "")
+    return False
+
+
 def _on_buscar(productos) -> None:
     q = st.session_state.get("buscar_producto", "").strip()
-    if not q:
-        return
-    exacto = productos[productos["codigo_barras"] == q]
-    if len(exacto) == 1:
-        _agregar(exacto.iloc[0]["sku"], "unidad")
+    if q and _procesar_codigo(productos, q):
         st.session_state["buscar_producto"] = ""
-        st.session_state["aviso_escaner"] = f"Agregado: {exacto.iloc[0]['nombre']}"
+
+
+def _pesar(sku: str) -> None:
+    st.session_state["pesar_sku"] = sku
+
+
+def _pesaje(activos, disponibles: dict[str, int]) -> None:
+    """Pide los gramos de un producto por kilo y lo agrega a la cuenta."""
+    sku = st.session_state.get("pesar_sku")
+    fila = activos[activos["sku"] == sku]
+    if fila.empty:
+        st.session_state.pop("pesar_sku", None)
+        return
+    p = fila.iloc[0]
+    with st.container(border=True):
+        st.markdown(f"**Peso de {p['nombre']}** · {cop(p['precio_venta'])} por kilo · "
+                    f"hay {kilo.formato_peso(disponibles.get(sku, 0))}")
+        gramos = st.number_input("Gramos (lo que marca la balanza; 1 kg = 1000 g)", min_value=1,
+                                 max_value=kilo.MAX_GRAMOS, value=500, step=50, key=f"gramos_{sku}")
+        st.markdown(f"{kilo.formato_peso(int(gramos))} = **{cop(kilo.total_por_peso(int(p['precio_venta']), int(gramos)))}**")
+        c1, c2 = st.columns(2)
+        if c1.button("Agregar a la cuenta", type="primary", width="stretch", key=f"pesar_ok_{sku}"):
+            _agregar(sku, kilo.KG, int(gramos))
+            st.session_state.pop("pesar_sku", None)
+            st.rerun(scope="fragment")
+        if c2.button("Cancelar", width="stretch", key=f"pesar_no_{sku}"):
+            st.session_state.pop("pesar_sku", None)
+            st.rerun(scope="fragment")
 
 
 def _mas_vendidos(ctx: Ctx, activos):
@@ -87,6 +149,15 @@ def _mas_vendidos(ctx: Ctx, activos):
 
 def _tarjeta(p, disponible: int, clave: str) -> None:
     upp = int(p["unidades_paquete"])
+    if kilo.es_kg(p["unidad_venta"]):
+        with st.container(border=True, key=f"tarjeta_{clave}"):
+            color = "red" if disponible <= 0 else ("orange" if disponible <= int(p["stock_minimo"]) else "gray")
+            st.markdown("  \n".join([f"**{p['nombre']}**", f":gray[{p['presentacion']}]",
+                                     f"Kilo **{cop(p['precio_venta'])}** · por kilo",
+                                     f":{color}[hay {kilo.formato_peso(disponible)}]"]))
+            st.button("Pesar", key=f"k_{clave}", on_click=_pesar, args=(p["sku"],), disabled=disponible <= 0,
+                      width="stretch", type="primary", icon=":material/scale:")
+        return
     with st.container(border=True, key=f"tarjeta_{clave}"):
         color = "red" if disponible <= 0 else ("orange" if disponible <= int(p["stock_minimo"]) else "gray")
         lineas = [f"**{p['nombre']}**", f":gray[{p['presentacion']}]", f"Und. **{cop(p['precio_venta'])}**"]
@@ -134,6 +205,10 @@ def _pantalla(ctx: Ctx) -> None:
     disponibles = stock(ctx)
     izq, der = st.columns([1.7, 1], gap="medium")
     with izq:
+        if st.toggle("Escanear con la cámara del celular", key="vender_camara"):
+            leido = escaner("vender", ctx.paleta, texto_boton="📷 Escanear producto")
+            if leido:
+                _procesar_codigo(activos, leido, desde_camara=True)
         st.text_input(
             "Buscar o escanear",
             key="buscar_producto",
@@ -145,6 +220,11 @@ def _pantalla(ctx: Ctx) -> None:
         aviso = st.session_state.pop("aviso_escaner", None)
         if aviso:
             st.toast(aviso, icon=":material/check:")
+        error = st.session_state.pop("aviso_error", None)
+        if error:
+            st.warning(error, icon=":material/barcode_reader:")
+        if st.session_state.get("pesar_sku"):
+            _pesaje(activos, disponibles)
         q = st.session_state.get("buscar_producto", "")
         if q:
             res = buscar(activos, q, limite=12)
@@ -181,21 +261,30 @@ def _cuenta(ctx: Ctx, activos) -> None:
         return
 
     for k, linea in enumerate(lineas):
-        unidad = f"paq. ×{linea.unidades // linea.cantidad}" if linea.modo == "paquete" else "und."
-        st.markdown(f"**{linea.nombre}**  \n{linea.cantidad} {unidad} × {cop(linea.precio_unitario)}")
+        fijo = _fijo(carro[k])
+        if linea.modo == kilo.KG:
+            balanza = " · precio de balanza" if carro[k].get("precio_fijo") else ""
+            st.markdown(f"**{linea.nombre}**  \n{kilo.formato_peso(linea.cantidad)} × {cop(linea.precio_unitario)} "
+                        f"por kilo{balanza}")
+        else:
+            unidad = f"paq. ×{linea.unidades // linea.cantidad}" if linea.modo == "paquete" else "und."
+            balanza = " (precio de balanza)" if carro[k].get("precio_fijo") else ""
+            st.markdown(f"**{linea.nombre}**  \n{linea.cantidad} {unidad} × {cop(linea.precio_unitario)}{balanza}")
         b1, b2, b3, tot = st.columns([1, 1, 1, 2.4], gap="small", vertical_alignment="center")
         tot.markdown(f"<div style='text-align:right;font-weight:700'>{cop(linea.total_linea)}</div>",
                      unsafe_allow_html=True)
         b1.button("", icon=":material/remove:", key=f"menos_{k}", on_click=_cambiar, args=(k, -1),
-                  disabled=linea.cantidad <= 1, help="Una menos")
-        b2.button("", icon=":material/add:", key=f"mas_{k}", on_click=_cambiar, args=(k, 1), help="Una más")
+                  disabled=fijo or linea.cantidad <= 1, help="Una menos")
+        b2.button("", icon=":material/add:", key=f"mas_{k}", on_click=_cambiar, args=(k, 1), disabled=fijo,
+                  help="Una más")
         b3.button("", icon=":material/delete:", key=f"del_{k}", on_click=_quitar, args=(k,), help="Quitar")
 
     subtotal = sum(linea.total_linea for linea in lineas)
     sin_stock = faltantes(lineas, stock(ctx))
-    for nombre, pide, hay in sin_stock.values():
+    for sku_falta, (nombre, pide, hay) in sin_stock.items():
         st.warning(
-            f"Solo hay {hay} de «{nombre}» y la cuenta pide {pide}. Baje la cantidad para poder cobrar.",
+            f"Solo hay {cantidad_de(lineas, sku_falta, hay)} de «{nombre}» y la cuenta pide "
+            f"{cantidad_de(lineas, sku_falta, pide)}. Baje la cantidad para poder cobrar.",
             icon=":material/inventory:",
         )
     st.divider()
