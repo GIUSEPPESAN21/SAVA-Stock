@@ -57,6 +57,7 @@
   }
 
   window.addEventListener("message", function (ev) {
+    if (ev.source !== window.parent) { return; }  // only Streamlit (our parent page) talks to us
     var d = ev.data;
     if (!d || d.type !== "streamlit:render") { return; }
     var args = d.args || {};
