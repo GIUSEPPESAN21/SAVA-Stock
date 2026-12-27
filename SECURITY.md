@@ -71,6 +71,17 @@ Si encuentras una falla, no abras un issue público. Escríbenos por WhatsApp a 
   - `zxing-cpp` 3.2.2 (Python), Apache-2.0, desde ruedas ya compiladas de PyPI.
   - Datos de Open Food Facts: base de datos ODbL e imágenes CC BY-SA; el crédito aparece donde se muestra la sugerencia.
 
+## Avisos «Cambio guardado» y conexión con la nube (dic-2026)
+
+- El aviso solo dice que algo quedó guardado y, cuando hace falta, qué fue (por ejemplo «Venta registrada»). Nunca muestra
+  claves, tokens ni datos personales del cliente.
+- Las lecturas a GitHub se reintentan solas (hasta 3 veces, con espera corta y al azar) solo ante fallas pasajeras:
+  sin conexión, error 5xx o 429. Un 401/403/404 no se repite. Leer no cambia nada en la nube, así que repetir es seguro.
+- Si la conexión se cae, el programa lo avisa una vez y los cambios siguen en el programa hasta que vuelva internet;
+  cuando vuelve, también lo avisa.
+- El escáner acepta códigos Code 128 aunque no tengan el dígito de control de los EAN (Code 128 trae su propio control);
+  los EAN/UPC se siguen revisando. Cada lectura se acepta solo si sale igual en 2 cuadros seguidos.
+
 ## Pasos de cuenta (los hace el dueño de SAVA)
 
 - GitHub → Settings → *Code security*: activar *Dependabot alerts*, *Dependabot security updates*, *Secret scanning* y *Push protection*.

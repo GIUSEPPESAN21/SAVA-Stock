@@ -15,6 +15,7 @@ from core.money import format_cop
 from core.particionado import Archivos, ArchivosGitHub, ArchivosMemoria, BackendParticionado
 from core.storage import BaseNoDisponibleError, ConflictoError, GitHubBackend, MemoryBackend, Store
 from core.timeutil import hora_colombiana, local_date, now_utc, parse_iso_utc
+from views.avisos import avisar, mostrar, vigilar_conexion
 
 
 @dataclass
@@ -233,8 +234,11 @@ def recargar_base(ctx: Ctx) -> None:
     ctx.store.cargar()
 
 
-def ejecutar(accion, exito: str | None = None):
-    """Corre una operación de `core/` y muestra errores amables. Devuelve el resultado o None."""
+def ejecutar(accion, exito: str | None = None, guarda: bool = True):
+    """Corre una operación de `core/` y muestra errores amables. Devuelve el resultado o None.
+
+    Si la operación guarda algo (`guarda=True`), al terminar sale el aviso «Cambio guardado» con `exito` como detalle.
+    """
     try:
         with st.spinner("Guardando…"):
             r = accion()
@@ -249,8 +253,8 @@ def ejecutar(accion, exito: str | None = None):
     except ValueError as exc:
         st.error(str(exc))
         return None
-    if exito:
-        st.toast(exito)
+    if guarda:
+        avisar(exito)  # siempre: «Cambio guardado» (y el detalle si lo hay), para saber que todo quedó bien
     return r
 
 
@@ -290,6 +294,8 @@ def estado_guardado(ctx: Ctx) -> None:
 @st.fragment(run_every=4)
 def _indicador(store: Store) -> None:
     e = store.estado_sync()
+    vigilar_conexion(e.pendiente, e.error, e.en_conflicto)
+    mostrar()  # red de seguridad: un aviso que quedó en cola sale a más tardar en 4 segundos
     if e.en_conflicto:
         st.error("La base cambió fuera del programa. Vaya a Ajustes.", icon=":material/sync_problem:")
     elif e.error:

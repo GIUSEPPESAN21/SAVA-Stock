@@ -1,5 +1,17 @@
 # Cambios
 
+## 1.5.0 · 27-dic-2026
+- **«Cambio guardado» en cada guardado**: venta, entrada, ajuste, toma de inventario, precios, productos, caja y ajustes
+  dejan un aviso corto («Cambio guardado · Venta registrada»). Sale aunque la pantalla se recargue justo después de
+  guardar (antes ese aviso se perdía) y nunca dos veces.
+- **Conexión más firme con la base**: las lecturas a GitHub se reintentan solas ante un corte de red o GitHub caído un
+  momento. Si la conexión se cae o vuelve, el programa lo avisa una sola vez.
+- **Escanear para elegir el producto** en Entrada de mercancía, Ajuste por conteo y Editar producto, y para buscar en
+  Existencias: sin buscarlo a mano en la lista.
+- El escáner lee también etiquetas Code 128 con números de 8, 12, 13 o 14 dígitos (antes las rechazaba si no tenían el
+  dígito de control de un EAN).
+- Vender: arriba de los productos sale lo que lleva la cuenta (productos y total). En el celular la cuenta queda abajo.
+
 ## 1.4.0 · 26-dic-2026
 - **Escáner con la cámara del celular** (sin IA, sin lector): en Vender e Inventario. Lee EAN-13, EAN-8, UPC-A, UPC-E y
   Code 128 en el mismo celular (lector nativo del navegador o @zxing/library 0.23.0, Apache-2.0, copiado en el repositorio)

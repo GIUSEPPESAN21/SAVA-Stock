@@ -17,6 +17,7 @@ from core.inventario import (
     registrar_entrada,
 )
 from core.money import DineroInvalidoError, parse_pesos
+from views.avisos import avisar
 from views.contexto import Ctx, cop, ejecutar, inventario, pedido, stock
 from views.escaner import cliente_off, escaner
 from views.tarjetas import fila_carga, filas, registros, tarjeta_pedido, tarjeta_producto, tarjetas
@@ -46,10 +47,30 @@ def _selector(ctx: Ctx, key: str, solo_activos: bool = True):
     if solo_activos:
         p = p[p["activo"] == 1]
     opciones = {f"{etiqueta(r['nombre'], r['presentacion'])} ({r['sku']})": r["sku"] for _, r in p.iterrows()}
-    elegido = st.selectbox("Producto", list(opciones), index=None, placeholder="Escriba para buscar…", key=key)
+    _elegir_con_camara(p, opciones, key, ctx.paleta)
+    elegido = st.selectbox("Producto", list(opciones), index=None, placeholder="Escriba o escanee para buscar…",
+                           key=key)
     if not elegido:
         return None
     return p[p["sku"] == opciones[elegido]].iloc[0]
+
+
+def _elegir_con_camara(productos, opciones: dict[str, str], key: str, paleta) -> None:
+    """Escanear el código con el celular elige el producto en la lista de abajo (sin buscarlo a mano)."""
+    if not st.toggle("Escanear con la cámara del celular", key=f"{key}_camara"):
+        return
+    leido = escaner(key, paleta, texto_boton="📷 Escanear producto")
+    if not leido:
+        return
+    encontrados = escaneo.buscar_codigo(productos, leido, solo_activos=False)
+    if len(encontrados) != 1:
+        st.warning(f"El código {leido} {'está en varios productos' if len(encontrados) else 'no está en ningún producto'}."
+                   " Búsquelo por nombre o créelo en «Crear con código de barras».", icon=":material/barcode_reader:")
+        return
+    sku = str(encontrados.iloc[0]["sku"])
+    etiqueta_elegida = next((e for e, v in opciones.items() if v == sku), None)
+    if etiqueta_elegida:
+        st.session_state[key] = etiqueta_elegida  # antes de dibujar la lista: queda elegido al instante
 
 
 def render(ctx: Ctx) -> None:
@@ -73,7 +94,11 @@ def _existencias(ctx: Ctx) -> None:
     f1, f2, f3 = st.columns([1, 1, 1.4])
     cats = f1.multiselect("Categoría", sorted(inv["categoria"].unique()), placeholder="Todas")
     estados = f2.multiselect("Estado", ["OK", "Bajo mínimo", "Agotado"], placeholder="Todos")
-    texto = f3.text_input("Buscar", placeholder="Nombre o código")
+    if st.toggle("Buscar escaneando con la cámara del celular", key="inv_buscar_camara"):
+        leido = escaner("inv_buscar", ctx.paleta, foto=False, texto_boton="📷 Escanear para buscar")
+        if leido:
+            st.session_state["inv_buscar"] = leido
+    texto = f3.text_input("Buscar", placeholder="Nombre o código", key="inv_buscar")
     vista = inv
     if cats:
         vista = vista[vista["categoria"].isin(cats)]
@@ -81,8 +106,9 @@ def _existencias(ctx: Ctx) -> None:
         vista = vista[vista["estado"].isin(estados)]
     if texto:
         t = texto.lower()
+        mismo_codigo = set(escaneo.buscar_codigo(vista, texto, solo_activos=False)["sku"]) if "activo" in vista else set()
         vista = vista[vista["nombre"].str.lower().str.contains(t, regex=False) | (vista["codigo_barras"] == texto)
-                      | (vista["sku"].str.lower() == t)]
+                      | (vista["sku"].str.lower() == t) | vista["sku"].isin(mismo_codigo)]
     cols = ["sku", "nombre", "presentacion", "categoria", "stock", "stock_minimo", "estado", "precio_venta",
             "precio_paquete", "costo", "margen_pct", "valor_costo", "codigo_barras"]
     if vista.empty:
@@ -160,7 +186,7 @@ def _ajuste(ctx: Ctx) -> None:
         if st.form_submit_button("Guardar ajuste", type="primary"):
             dif = ejecutar(lambda: ajustar_stock(ctx.store, p["sku"], int(contado), motivo))
             if dif is not None:
-                st.toast(f"Ajuste guardado ({kilo.formato_peso(dif) if por_kilo else f'{dif:+d} unidades'})")
+                avisar(f"Ajuste guardado ({kilo.formato_peso(dif) if por_kilo else f'{dif:+d} unidades'})")
                 st.rerun()
 
 

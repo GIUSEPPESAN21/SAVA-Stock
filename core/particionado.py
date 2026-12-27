@@ -32,6 +32,7 @@ from core.storage import (
     comprobar_repo,
     error_http,
     escribir_libro,
+    leer_con_reintentos,
     leer_libro,
     pausa_reintento,
 )
@@ -115,15 +116,9 @@ class ArchivosGitHub:
             return self._por_ruta[ruta]
 
     def listar(self, carpeta: str) -> dict[str, str]:
-        try:
-            r = self._http.get(
-                f"{GITHUB_API}/repos/{self._repo}/contents/{carpeta.strip('/')}",
-                params={"ref": self._rama},
-                headers={**self._cabeceras, "Accept": "application/vnd.github+json"},
-                timeout=_TIMEOUT,
-            )
-        except requests.RequestException as exc:
-            raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
+        r = leer_con_reintentos(self._http, f"{GITHUB_API}/repos/{self._repo}/contents/{carpeta.strip('/')}",
+                                params={"ref": self._rama},
+                                headers={**self._cabeceras, "Accept": "application/vnd.github+json"})
         if r.status_code == 404:
             comprobar_repo(self._http, self._repo, self._cabeceras)
             return {}

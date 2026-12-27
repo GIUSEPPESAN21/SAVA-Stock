@@ -135,6 +135,31 @@ def pausa_reintento(intento: int) -> None:
     time.sleep(min(0.25 * 2**intento, 4.0) * random.uniform(0.5, 1.0))
 
 
+_REINTENTOS_LECTURA = 3  # una lectura que falla por la red o por GitHub caído se intenta otra vez antes de avisar
+
+
+def leer_con_reintentos(http, url: str, **kwargs):
+    """GET a GitHub con reintentos cortos: un corte de red de un segundo no tumba la pantalla.
+
+    Solo se repiten las fallas pasajeras (sin conexión, 5xx o «espere un momento» 429). Un 401/403/404 vuelve
+    de una vez, porque repetirlo no lo arregla. Leer no cambia nada en la nube, así que repetir es seguro.
+    """
+    for intento in range(_REINTENTOS_LECTURA):
+        ultimo = intento == _REINTENTOS_LECTURA - 1
+        try:
+            r = http.get(url, timeout=_TIMEOUT, **kwargs)
+        except requests.RequestException as exc:
+            if ultimo:
+                raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
+            pausa_reintento(intento)
+            continue
+        if (r.status_code >= 500 or r.status_code == 429) and not ultimo:
+            pausa_reintento(intento)
+            continue
+        return r
+    raise AssertionError("inalcanzable")  # pragma: no cover
+
+
 def sha_git(data: bytes) -> str:
     """El `sha` que GitHub le da a un archivo con este contenido."""
     return hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
@@ -174,15 +199,8 @@ class GitHubBackend:
         return f"{GITHUB_API}/repos/{self.repo}/contents/{self.path}"
 
     def load(self) -> tuple[bytes | None, str | None]:
-        try:
-            r = self._http.get(
-                self._url(),
-                params={"ref": self.branch},
-                headers={**self._headers, "Accept": "application/vnd.github.object+json"},
-                timeout=_TIMEOUT,
-            )
-        except requests.RequestException as exc:
-            raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
+        r = leer_con_reintentos(self._http, self._url(), params={"ref": self.branch},
+                                headers={**self._headers, "Accept": "application/vnd.github.object+json"})
         if r.status_code == 404:
             comprobar_repo(self._http, self.repo, self._headers)
             return None, None
@@ -194,15 +212,8 @@ class GitHubBackend:
         if contenido and meta.get("encoding") == "base64":
             return base64.b64decode(contenido), sha
         # Archivos de más de 1 MB: la API no trae el contenido, se pide en crudo.
-        try:
-            raw = self._http.get(
-                self._url(),
-                params={"ref": self.branch},
-                headers={**self._headers, "Accept": "application/vnd.github.raw+json"},
-                timeout=_TIMEOUT,
-            )
-        except requests.RequestException as exc:
-            raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
+        raw = leer_con_reintentos(self._http, self._url(), params={"ref": self.branch},
+                                  headers={**self._headers, "Accept": "application/vnd.github.raw+json"})
         if raw.status_code != 200:
             raise error_http(raw, "descargar la base")
         if len(sha) == 40 and sha_git(raw.content) != sha:
@@ -211,15 +222,8 @@ class GitHubBackend:
 
     def sha_en_nube(self) -> str | None:
         """`sha` actual del archivo, o None si no existe."""
-        try:
-            r = self._http.get(
-                self._url(),
-                params={"ref": self.branch},
-                headers={**self._headers, "Accept": "application/vnd.github.object+json"},
-                timeout=_TIMEOUT,
-            )
-        except requests.RequestException as exc:
-            raise BaseNoDisponibleError(f"Sin conexión con GitHub: {exc}") from exc
+        r = leer_con_reintentos(self._http, self._url(), params={"ref": self.branch},
+                                headers={**self._headers, "Accept": "application/vnd.github.object+json"})
         if r.status_code == 404:
             comprobar_repo(self._http, self.repo, self._headers)
             return None

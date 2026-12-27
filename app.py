@@ -23,6 +23,7 @@ from views import (
     vender,
     ventas,
 )
+from views.avisos import mostrar as mostrar_avisos
 from views.contexto import (
     abrir_sesion,
     clave_configurada,
@@ -197,6 +198,7 @@ def main() -> None:
                        enlace_whatsapp(f"Hola SAVA, falla en SAVA Stock ({nombre}). Pantalla: {nav.title}. "
                                        f"Detalle: {type(exc).__name__}: {str(exc)[:300]}"),
                        icon=":material/support_agent:")
+    mostrar_avisos()  # «Cambio guardado» de lo que se guardó en esta recarga o justo antes de recargar
 
 
 main()

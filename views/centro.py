@@ -13,6 +13,7 @@ import streamlit as st
 from core import centro, kilo, schema
 from core.inventario import etiqueta, pedido_sugerido
 from core.timeutil import local_date, now_utc
+from views.avisos import avisar, mostrar
 from views.contexto import Ctx, cop, ejecutar, inventario
 from views.tarjetas import (
     AVISO,
@@ -174,6 +175,12 @@ def _fila_kardex(m: dict) -> Fila:
 # ------------------------------------------------------------------ toma de inventario
 @st.fragment
 def _toma(ctx: Ctx) -> None:
+    mostrar()  # aviso «Cambio guardado» de la recarga anterior de esta parte
+    _toma_contenido(ctx)
+    mostrar()
+
+
+def _toma_contenido(ctx: Ctx) -> None:
     st.caption("Escriba en «Contado» lo que hay de verdad. Sirve igual para un solo producto (una botella rota, "
                "una merma: búsquelo por nombre) que para contar toda una categoría. El programa muestra las "
                "diferencias en unidades y en pesos, y las guarda todas juntas (o ninguna, si algo falla).")
@@ -207,7 +214,7 @@ def _toma(ctx: Ctx) -> None:
         n = ejecutar(lambda: centro.aplicar_conteo(ctx.store, conteos, motivo))
         if n:
             st.session_state[_TOMA] = {}
-            st.toast(f"Toma de inventario guardada: {n} productos ajustados")
+            avisar(f"Toma de inventario guardada: {n} productos ajustados")
             st.rerun()
 
 
@@ -267,6 +274,12 @@ def _fila_conteo(r: dict) -> Fila:
 # ------------------------------------------------------------------ precios
 @st.fragment
 def _precios(ctx: Ctx) -> None:
+    mostrar()  # aviso «Cambio guardado» de la recarga anterior de esta parte
+    _precios_contenido(ctx)
+    mostrar()
+
+
+def _precios_contenido(ctx: Ctx) -> None:
     st.caption("Suba o baje precios de una o varias categorías en porcentaje (por ejemplo, cuando el proveedor "
                "sube la lista). Revise la vista previa antes de guardar.")
     productos = ctx.store.tabla(schema.PRODUCTOS)
@@ -277,7 +290,7 @@ def _precios(ctx: Ctx) -> None:
     redondeo = c3.selectbox("Redondear a", [50, 100, 500, 1000, 1], index=1, key="precios_red",
                             format_func=lambda m: "Sin redondeo" if m == 1 else f"$ {m:,}".replace(",", "."))
     paquete = st.toggle("Cambiar también el precio del paquete", value=True, key="precios_paq")
-    plan = ejecutar(lambda: centro.planear_precios(productos, cats, pct, redondeo, paquete))
+    plan = ejecutar(lambda: centro.planear_precios(productos, cats, pct, redondeo, paquete), guarda=False)
     if plan is None or plan.empty:
         return
     cambian = plan[plan["precio_nuevo"] != plan["precio_actual"]]
@@ -294,7 +307,7 @@ def _precios(ctx: Ctx) -> None:
                  disabled=cambian.empty):
         n = ejecutar(lambda: centro.aplicar_precios(ctx.store, plan))
         if n:
-            st.toast(f"Precios actualizados en {n} productos")
+            avisar(f"Precios actualizados en {n} productos")
             st.rerun()
 
 

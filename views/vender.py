@@ -24,6 +24,7 @@ from core.ventas import (
     recibo_texto,
     registrar_venta,
 )
+from views.avisos import mostrar
 from views.contexto import Ctx, cop, ejecutar, productos_activos, stock
 from views.escaner import escaner
 from views.ui import encabezado
@@ -198,6 +199,12 @@ def _ultimo_recibo(ctx: Ctx) -> None:
 
 @st.fragment
 def _pantalla(ctx: Ctx) -> None:
+    mostrar()  # «Cambio guardado · Venta registrada» de la recarga anterior de esta parte
+    _pantalla_contenido(ctx)
+    mostrar()
+
+
+def _pantalla_contenido(ctx: Ctx) -> None:
     if st.session_state.get("ultima_venta"):
         _ultimo_recibo(ctx)
         return
@@ -205,6 +212,7 @@ def _pantalla(ctx: Ctx) -> None:
     disponibles = stock(ctx)
     izq, der = st.columns([1.7, 1], gap="medium")
     with izq:
+        _resumen_cuenta(activos)
         if st.toggle("Escanear con la cámara del celular", key="vender_camara"):
             leido = escaner("vender", ctx.paleta, texto_boton="📷 Escanear producto")
             if leido:
@@ -219,7 +227,7 @@ def _pantalla(ctx: Ctx) -> None:
         )
         aviso = st.session_state.pop("aviso_escaner", None)
         if aviso:
-            st.toast(aviso, icon=":material/check:")
+            st.toast(aviso, icon=":material/check:")  # agregar a la cuenta no guarda nada todavía
         error = st.session_state.pop("aviso_error", None)
         if error:
             st.warning(error, icon=":material/barcode_reader:")
@@ -240,6 +248,20 @@ def _pantalla(ctx: Ctx) -> None:
     with der:
         with st.container(border=True):
             _cuenta(ctx, activos)
+
+
+def _resumen_cuenta(activos) -> None:
+    """Una línea con lo que lleva la cuenta: en el celular la cuenta queda debajo de los productos."""
+    carro = _carrito()
+    if not carro:
+        return
+    try:
+        total = sum(linea.total_linea for linea in cotizar(activos, [ItemCarrito(**it) for it in carro]))
+    except VentaError:
+        return
+    renglones = len(carro)
+    st.caption(f":material/shopping_cart: En la cuenta: {renglones} {'producto' if renglones == 1 else 'productos'} · "
+               f"**{cop(total)}** · Cobrar en «Cuenta»")
 
 
 def render(ctx: Ctx) -> None:
@@ -327,7 +349,8 @@ def _cuenta(ctx: Ctx, activos) -> None:
                  disabled=medio is None or bool(sin_stock)):
         venta = ejecutar(
             lambda: registrar_venta(ctx.store, [ItemCarrito(**it) for it in carro], medio, descuento=descuento,
-                                    recibido=recibido, edad_verificada=edad, exigir_edad=exigir)
+                                    recibido=recibido, edad_verificada=edad, exigir_edad=exigir),
+            "Venta registrada",
         )
         if venta:
             st.session_state["ultima_venta"] = venta

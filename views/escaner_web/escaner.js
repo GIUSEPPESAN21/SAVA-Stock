@@ -78,15 +78,16 @@
 
   function soloDigitosValidos(texto) {
     // GTIN (8, 12, 13 o 14 dígitos): revisa el dígito de control aquí también, así no se envía una lectura mala.
+    // No aplica a Code 128 (trae su propio control): las etiquetas internas de SAVA son Code 128 de 8 dígitos.
     if (!/^\d+$/.test(texto) || [8, 12, 13, 14].indexOf(texto.length) < 0) { return true; }
     var suma = 0;
     for (var i = texto.length - 2, peso = 3; i >= 0; i--, peso = 4 - peso) { suma += Number(texto[i]) * peso; }
     return (10 - (suma % 10)) % 10 === Number(texto[texto.length - 1]);
   }
 
-  function aceptar(texto) {
+  function aceptar(texto, esCode128) {
     texto = String(texto || "").replace(/\s+/g, "").slice(0, 40);
-    if (!texto || !soloDigitosValidos(texto)) { ultimo = ""; repeticiones = 0; return; }
+    if (!texto || (!esCode128 && !soloDigitosValidos(texto))) { ultimo = ""; repeticiones = 0; return; }
     if (texto === ultimo) { repeticiones += 1; } else { ultimo = texto; repeticiones = 1; }
     if (repeticiones < LECTURAS_IGUALES) { return; }
     apagar();
@@ -137,9 +138,10 @@
     var fuente = new Z2.HTMLCanvasElementLuminanceSource(c);
     var mapa = new Z2.BinaryBitmap(new Z2.HybridBinarizer(fuente));
     try {
-      return lectorZxing.decodeWithState(mapa).getText();
+      var r = lectorZxing.decodeWithState(mapa);
+      return { texto: r.getText(), code128: r.getBarcodeFormat() === Z2.BarcodeFormat.CODE_128 };
     } catch (e) {
-      return ""; // NotFoundException: en este cuadro no hay código; se intenta con el siguiente
+      return null; // NotFoundException: en este cuadro no hay código; se intenta con el siguiente
     } finally {
       lectorZxing.reset();
     }
@@ -157,13 +159,13 @@
     ocupado = true;
     if (detector) {
       detector.detect(c).then(function (r) {
-        if (r && r.length) { aceptar(r[0].rawValue); }
+        if (r && r.length) { aceptar(r[0].rawValue, r[0].format === "code_128"); }
       }).catch(function () { detector = null; }).then(function () { ocupado = false; });
       return;
     }
     try {
-      var texto = leerZxing(c);
-      if (texto) { aceptar(texto); }
+      var leido = leerZxing(c);
+      if (leido && leido.texto) { aceptar(leido.texto, leido.code128); }
     } finally {
       ocupado = false;
     }
