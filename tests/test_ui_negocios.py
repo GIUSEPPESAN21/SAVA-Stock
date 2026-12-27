@@ -8,7 +8,7 @@ import streamlit as st
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
-from core import schema, tenants
+from core import auth, schema, sesion, tenants
 from core.storage import BaseNoDisponibleError
 from core.timeutil import now_utc
 from views import contexto
@@ -179,9 +179,97 @@ def test_cambiar_la_clave_cierra_las_sesiones_abiertas():
 def test_sesion_olvidada_pide_la_clave_de_nuevo():
     _crear()
     at = _entrar(_app("ana"), "clave-de-ana-1")
-    at.session_state["_ultimo_uso"] = now_utc() - timedelta(hours=11)
+    at.session_state["_uso"] = int((now_utc() - timedelta(hours=13)).timestamp())
     at.run()
     assert [t.label for t in at.text_input] == ["Clave"]
+    assert any("12 horas" in w.value for w in at.warning)
+
+
+# ------------------------------------------------- sesión de 12 horas que sobrevive a recargar
+def _espiar_fichas(monkeypatch) -> list[str]:
+    """Guarda las fichas firmadas que la app manda al navegador (como si fueran la cookie)."""
+    fichas: list[str] = []
+    firmar = sesion.firmar
+
+    def espia(ficha, secreto):
+        fichas.append(firmar(ficha, secreto))
+        return fichas[-1]
+
+    monkeypatch.setattr(sesion, "firmar", espia)
+    return fichas
+
+
+def _navegador_con(monkeypatch, cookies: dict[str, str]) -> None:
+    monkeypatch.setattr(contexto, "_token_del_navegador", lambda slug: cookies.get(sesion.nombre_cookie(slug)))
+
+
+def test_la_sesion_dura_12_horas_y_la_portada_lo_dice():
+    assert auth.SESION_HORAS == 12 and sesion.DURACION == 12 * 3600
+    at = _app("")
+    assert any("12 horas" in c.value for c in at.caption)
+    assert "10 horas" not in _todo_el_texto(at)
+
+
+def test_entrar_guarda_la_ficha_en_una_cookie_sin_la_clave(monkeypatch):
+    _crear()
+    fichas = _espiar_fichas(monkeypatch)
+    at = _entrar(_app("ana"), "clave-de-ana-1")
+    assert at.session_state["autenticado"] == "ana" and len(fichas) == 1
+    texto = _todo_el_texto(at)
+    assert "sava_sesion_ana" in texto and "SameSite=Lax" in texto and "clave-de-ana-1" not in texto
+    assert "clave-de-ana-1" not in fichas[0]
+
+
+def test_recargar_la_pagina_sigue_adentro_sin_pedir_la_clave(monkeypatch):
+    _crear()
+    fichas = _espiar_fichas(monkeypatch)
+    _entrar(_app("ana"), "clave-de-ana-1")
+    _navegador_con(monkeypatch, {"sava_sesion_ana": fichas[0]})
+    recargada = _app("ana")  # pestaña nueva: misma cookie, sesión nueva de Streamlit
+    assert recargada.session_state["autenticado"] == "ana" and "Clave" not in [t.label for t in recargada.text_input]
+
+
+def test_la_cookie_de_un_negocio_no_abre_otro(monkeypatch):
+    _crear()
+    fichas = _espiar_fichas(monkeypatch)
+    _entrar(_app("ana"), "clave-de-ana-1")
+    monkeypatch.setattr(contexto, "_token_del_navegador", lambda slug: fichas[0])  # la misma ficha en cualquier lado
+    principal = _app("")
+    assert [t.label for t in principal.text_input] == ["Clave"]
+
+
+def test_salir_anula_la_ficha_y_borra_la_cookie(monkeypatch):
+    _crear()
+    fichas = _espiar_fichas(monkeypatch)
+    at = _entrar(_app("ana"), "clave-de-ana-1")
+    _navegador_con(monkeypatch, {"sava_sesion_ana": fichas[0]})
+    next(b for b in at.sidebar.button if b.label == "Salir").click()
+    at.run()
+    assert not at.exception, at.exception
+    assert [t.label for t in at.text_input] == ["Clave"] and "max-age=0" in _todo_el_texto(at)
+    assert [t.label for t in _app("ana").text_input] == ["Clave"]  # la ficha copiada ya no sirve
+
+
+def test_cambiar_la_clave_invalida_la_cookie(monkeypatch):
+    _crear()
+    fichas = _espiar_fichas(monkeypatch)
+    _entrar(_app("ana"), "clave-de-ana-1")
+    contexto.directorio().nueva_clave("ana", "otra-clave-22")
+    _navegador_con(monkeypatch, {"sava_sesion_ana": fichas[0]})
+    assert [t.label for t in _app("ana").text_input] == ["Clave"]
+
+
+def test_a_las_12_horas_avisa_y_a_las_12_y_media_cierra():
+    _crear()
+    at = _entrar(_app("ana"), "clave-de-ana-1")
+    ahora = int(now_utc().timestamp())
+    at.session_state["_inicio"] = ahora - 12 * 3600 - 60
+    at.run()
+    assert not at.exception, at.exception
+    assert any("12 horas" in w.value for w in at.warning) and at.session_state["autenticado"] == "ana"
+    at.session_state["_inicio"] = ahora - 13 * 3600
+    at.run()
+    assert [t.label for t in at.text_input] == ["Clave"] and any("12 horas" in w.value for w in at.warning)
 
 
 def test_si_la_nube_falla_lo_dice_y_no_abre_una_base_vacia(monkeypatch):

@@ -139,7 +139,7 @@ que nadie guarde encima, y reiniciar la app (Manage app → Reboot) antes de rea
 | El servidor se reinicia de forma ordenada | Sube lo pendiente antes de cerrar |
 | El servidor muere de golpe | **Se pueden perder hasta `GUARDADO_INTERVALO_S` segundos** (30 por defecto) |
 | Prueban claves al azar | 5 fallos = 5 minutos de espera en ese navegador; 60 por hora como tope del negocio |
-| Cambian la clave o dejan la sesión abierta | Se cierran las sesiones con la clave anterior y las que llevan 10 horas sin uso |
+| Cambian la clave o dejan la sesión abierta | Se cierran las sesiones con la clave anterior; la sesión dura 12 horas desde que se ingresa la clave (también si recargan la página) y «Salir» la cierra |
 | Enlaces inventados | No gastan solicitudes a GitHub |
 
 El enlace `?n=` **no es un secreto**: lo que protege es la clave. Cada negocio debe tener la suya (mínimo 10 caracteres

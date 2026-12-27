@@ -25,7 +25,7 @@ def clave_valida(ingresada: str, configurada: str) -> bool:
 
 ESPERA_MINUTOS = 5
 MAX_POR_HORA = 60
-SESION_HORAS = 10
+SESION_HORAS = 12  # la sesión dura 12 horas desde que se ingresa la clave (core/sesion.py); 10 = cambiar aquí
 
 
 class LimiteIntentos:

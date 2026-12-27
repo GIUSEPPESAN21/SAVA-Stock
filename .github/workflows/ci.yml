@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, "mejoras/**"]  # también las ramas de mejoras, para ver las pruebas antes de unir a main
   pull_request:
 jobs:
   pruebas:

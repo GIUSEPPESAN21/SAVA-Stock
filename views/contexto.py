@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import streamlit as st
 
-from core import auth, demo, logo, paleta, sava, schema, tenants
+from core import auth, demo, logo, paleta, sava, schema, sesion, tenants
 from core import config as cfg_mod
 from core.inventario import pedido_sugerido, stock_por_sku, tabla_inventario
 from core.money import format_cop
@@ -16,6 +16,8 @@ from core.particionado import Archivos, ArchivosGitHub, ArchivosMemoria, Backend
 from core.storage import BaseNoDisponibleError, ConflictoError, GitHubBackend, MemoryBackend, Store
 from core.timeutil import hora_colombiana, local_date, now_utc, parse_iso_utc
 from views.avisos import avisar, mostrar, vigilar_conexion
+
+_APP = "sava-stock"  # separa las fichas de sesión de esta app de las de otras apps de SAVA
 
 
 @dataclass
@@ -149,24 +151,119 @@ def navegador() -> str:
 
 
 # ------------------------------------------------------------------ sesión
+# La sesión dura `auth.SESION_HORAS` (12) desde que se ingresa la clave y sobrevive a recargar la página: queda una
+# ficha firmada en una cookie del navegador (`core/sesion.py`), una por negocio. Nunca va en la dirección (`?n=`).
+def _ahora() -> int:
+    return int(now_utc().timestamp())
+
+
+@st.cache_resource(show_spinner=False)
+def _anuladas() -> sesion.Anuladas:
+    """Fichas cerradas con «Salir» (vale para todas las pestañas mientras el servidor esté encendido)."""
+    return sesion.Anuladas()
+
+
+@st.cache_resource(show_spinner=False)
+def _secreto_al_azar() -> bytes:
+    return secrets.token_bytes(32)
+
+
+def _secreto_firma() -> bytes:
+    """Firma de las fichas: sale de los secrets del servidor (no de las claves). Sin secrets (demo), uno al azar."""
+    partes = (_secreto("SESION_SECRETO"), _secreto("GITHUB_TOKEN"))
+    return sesion.secreto_desde(_APP, *partes) if any(partes) else _secreto_al_azar()
+
+
+def _cookie_oculta(html: str) -> None:
+    """Script de la cookie en un contenedor invisible (no ocupa espacio en la pantalla)."""
+    with st.container(key="sava_cookie"):
+        st.html(html, unsafe_allow_javascript=True)
+
+
+def _token_del_navegador(slug: str) -> str | None:
+    try:
+        token = st.context.cookies.get(sesion.nombre_cookie(slug))
+    except Exception:  # noqa: BLE001 - sin navegador (pruebas) no hay cookie
+        return None
+    return str(token) if token else None
+
+
+_LLAVES_SESION = ("autenticado", "master_ok", "ver_admin", "_ficha", "_inicio", "_uso", "_cookie_pendiente")
+
+
+def _cerrar(slug: str, aviso: str = "") -> None:
+    """Saca de la sesión: anula la ficha en el servidor y deja pendiente borrar la cookie del navegador."""
+    ficha = st.session_state.get("_ficha")
+    if ficha is not None:
+        _anuladas().anular(ficha)
+    for k in _LLAVES_SESION:
+        st.session_state.pop(k, None)
+    st.session_state["_borrar_cookie"] = sesion.nombre_cookie(slug)
+    if aviso:
+        st.session_state["_aviso_login"] = aviso
+
+
 def abrir_sesion(slug: str, configurada: str) -> None:
-    st.session_state["autenticado"] = slug or "_"
-    st.session_state["_clave_vigente"] = auth.huella_clave(configurada)
-    st.session_state["_ultimo_uso"] = now_utc()
+    ahora, clave = _ahora(), sesion.clave_negocio(slug)
+    ficha = sesion.nueva(clave, configurada, _secreto_firma(), ahora)
+    st.session_state.pop("_borrar_cookie", None)
+    st.session_state.update({"autenticado": clave, "_ficha": ficha, "_inicio": ahora, "_uso": ahora,
+                             "_cookie_pendiente": sesion.firmar(ficha, _secreto_firma())})
+
+
+def _restaurar(slug: str, configurada: str, ahora: int) -> bool:
+    """Al recargar la página: retoma la sesión con la ficha del navegador, si sigue siendo válida."""
+    token = _token_del_navegador(slug)
+    if not token or st.session_state.get("_borrar_cookie") == sesion.nombre_cookie(slug):
+        return False  # sin ficha, o recién cerró con «Salir» en esta pestaña
+    ficha, vencida = sesion.validar(token, _secreto_firma(), _anuladas(), sesion.clave_negocio(slug), configurada,
+                                    ahora)
+    if vencida:
+        _cerrar(slug, f"La sesión cumplió {auth.SESION_HORAS} horas. Ingrese la clave de nuevo.")
+    if ficha is None:
+        return False
+    st.session_state.update({"autenticado": ficha.negocio, "_ficha": ficha, "_inicio": ficha.inicio, "_uso": ahora})
+    return True
 
 
 def sesion_abierta(slug: str, configurada: str) -> bool:
-    """¿Sigue adentro? No, si es otro negocio, si cambiaron la clave o si pasó mucho rato sin uso."""
-    if st.session_state.get("autenticado") != (slug or "_"):
+    """¿Sigue adentro? No, si es otro negocio, si cambiaron la clave, si tocó «Salir» o si pasaron las horas."""
+    clave, ahora = sesion.clave_negocio(slug), _ahora()
+    if st.session_state.get("autenticado") != clave and not _restaurar(slug, configurada, ahora):
         return False
-    ahora = now_utc()
-    if (st.session_state.get("_clave_vigente") != auth.huella_clave(configurada)
-            or auth.sesion_vencida(st.session_state.get("_ultimo_uso"), ahora)):
-        for k in ("autenticado", "master_ok", "ver_admin"):
-            st.session_state.pop(k, None)
+    ficha = st.session_state.get("_ficha")
+    if ficha is None or not sesion.sigue_valida(ficha, _secreto_firma(), _anuladas(), clave, configurada, ahora):
+        _cerrar(slug)
         return False
-    st.session_state["_ultimo_uso"] = ahora
+    if sesion.estado(st.session_state.get("_inicio", 0), st.session_state.get("_uso", 0), ahora) == sesion.CERRADA:
+        _cerrar(slug, f"La sesión se cerró por tiempo ({auth.SESION_HORAS} horas). Ingrese la clave de nuevo.")
+        return False
+    st.session_state["_uso"] = ahora
+    pendiente = st.session_state.pop("_cookie_pendiente", None)
+    if pendiente:
+        _cookie_oculta(sesion.script_guardar(sesion.nombre_cookie(slug), pendiente,
+                                             sesion.segundos_restantes(ficha, ahora)))
     return True
+
+
+def portada_sesion() -> None:
+    """En la pantalla de la clave: borra la cookie de una sesión cerrada y dice por qué se cerró."""
+    nombre = st.session_state.pop("_borrar_cookie", None)
+    if nombre:
+        _cookie_oculta(sesion.script_borrar(nombre))
+    aviso = st.session_state.pop("_aviso_login", "")
+    if aviso:
+        st.warning(aviso, icon=":material/schedule:")
+
+
+def aviso_fin_de_sesion(ctx: Ctx) -> None:
+    """Cumplidas las horas, quien está trabajando tiene media hora para terminar antes de volver a entrar."""
+    if sesion.estado(st.session_state.get("_inicio", 0), st.session_state.get("_uso", 0), _ahora()) != sesion.AVISO:
+        return
+    st.warning(f"Ya pasaron {auth.SESION_HORAS} horas desde que entró. Termine lo que está haciendo e ingrese la "
+               "clave de nuevo.", icon=":material/schedule:")
+    if st.button("Ingresar la clave de nuevo", icon=":material/login:", key="sesion_horas"):
+        salir(ctx)
 
 
 def slug_solicitado() -> str:
@@ -320,7 +417,11 @@ def salir(ctx: Ctx) -> None:
                        "Los cambios no se pierden: el programa los sigue subiendo solo.", icon=":material/cloud_upload:")
             return
     slug = st.session_state.get("_negocio_slug", "")
+    ficha = st.session_state.get("_ficha")
+    if ficha is not None:
+        _anuladas().anular(ficha)  # la ficha deja de servir en el servidor, aunque el navegador aún la tenga
     st.session_state.clear()
     if slug:
         st.session_state["_negocio_slug"] = slug  # volver a la pantalla de acceso del mismo negocio
+    st.session_state["_borrar_cookie"] = sesion.nombre_cookie(slug)
     st.rerun()

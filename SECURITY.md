@@ -82,6 +82,25 @@ Si encuentras una falla, no abras un issue público. Escríbenos por WhatsApp a 
 - El escáner acepta códigos Code 128 aunque no tengan el dígito de control de los EAN (Code 128 trae su propio control);
   los EAN/UPC se siguen revisando. Cada lectura se acepta solo si sale igual en 2 cuadros seguidos.
 
+## Sesión de 12 horas (dic-2026)
+
+- Al ingresar la clave, la sesión queda abierta **12 horas** (`SESION_HORAS` en `core/auth.py`, un solo sitio para
+  cambiarla) y sobrevive a recargar la página o cerrar la pestaña. Pasadas las 12 horas se avisa y a la media hora se
+  pide la clave de nuevo. También se cierra tras 12 horas sin uso.
+- El navegador guarda una *ficha* firmada con HMAC-SHA256 (`core/sesion.py`) en la cookie `sava_sesion_<enlace>`, una
+  por negocio. La ficha **no lleva la clave ni su hash**: lleva el enlace del negocio, una huella de la clave (HMAC con el
+  secreto del servidor), la hora de entrada y un número al azar. La firma se compara con `hmac.compare_digest` y una
+  ficha de más de 600 caracteres ni se lee.
+- La ficha de un negocio no abre otro (el enlace va dentro de la firma). Cambiar la clave del negocio invalida todas las
+  fichas viejas. «Salir» anula la ficha en el servidor y borra la cookie.
+- Cookie con `path=/`, `SameSite=Lax`, `Secure` en https y `max-age` igual a lo que le queda a la sesión. La ficha nunca
+  va en la dirección (`?n=` solo elige el negocio) ni en los registros.
+- El secreto de firma sale de `SESION_SECRETO` o, si no está, de `GITHUB_TOKEN` (nunca de las claves, para que una ficha
+  copiada no sirva para adivinar una clave). Sin secrets (modo de prueba) se usa uno al azar.
+- La clave maestra de «Negocios» **no** queda guardada en la cookie: se pide de nuevo al recargar.
+- Límite conocido: la lista de fichas anuladas vive en la memoria del servidor; un *Reboot app* la borra. Por eso «Salir»
+  también borra la cookie del navegador, y la ficha vence sola a las 12 horas.
+
 ## Pasos de cuenta (los hace el dueño de SAVA)
 
 - GitHub → Settings → *Code security*: activar *Dependabot alerts*, *Dependabot security updates*, *Secret scanning* y *Push protection*.

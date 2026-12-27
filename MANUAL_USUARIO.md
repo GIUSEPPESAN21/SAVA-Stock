@@ -1,5 +1,9 @@
 # Manual de uso · Demo SAVA Stock
 
+## Entrar
+Entre con la clave del negocio. La sesión queda abierta 12 horas en ese equipo, aunque recargue la página; en un
+equipo compartido toque **Salir** al terminar.
+
 ## Vender
 1. Escanee el código de barras (se agrega 1 unidad sola) o escriba parte del nombre: «aguila lata», «antioqueño media».
 2. Use **+1** para una unidad o **×6 / ×30** para vender el paquete completo (six-pack, canasta).

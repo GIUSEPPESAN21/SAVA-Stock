@@ -1,5 +1,14 @@
 # Cambios
 
+## Próxima versión · sesión de 12 horas
+- **La sesión dura 12 horas** desde que se ingresa la clave y ya no se pierde al recargar la página, cerrar la pestaña o
+  perder la conexión un momento: queda una ficha firmada en una cookie del navegador, una por negocio (detalle en
+  `SECURITY.md`). Pasadas las 12 horas sale un aviso y a la media hora se pide la clave otra vez.
+- «Salir» cierra la sesión también en el servidor y borra la cookie. Cambiar la clave de un negocio cierra todas sus
+  sesiones. La ficha de un negocio no abre otro.
+- La portada dice «la sesión queda abierta 12 horas en este equipo». Antes: se cerraba a las 10 horas sin uso y con
+  cualquier recarga.
+
 ## 1.5.0 · 27-dic-2026
 - **«Cambio guardado» en cada guardado**: venta, entrada, ajuste, toma de inventario, precios, productos, caja y ajustes
   dejan un aviso corto («Cambio guardado · Venta registrada»). Sale aunque la pantalla se recargue justo después de

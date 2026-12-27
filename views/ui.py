@@ -65,6 +65,7 @@ CSS = f"""
 # Piezas propias de Streamlit: su color sale de config.toml (azul SAVA), igual para toda la app. Aquí toman el del
 # negocio que está abierto, sin tocar la configuración que comparten todos.
 _NATIVAS = """<style>
+.st-key-sava_cookie { display: none !important; }  /* cookie de la sesión: no ocupa espacio */
 [data-testid='stApp'] { background: var(--sb-fondo); }
 [data-testid='stSidebar'] { background: var(--sb-tinta); }
 [data-testid='stMain'] [data-testid^='stBaseButton-primary'], [role='dialog'] [data-testid^='stBaseButton-primary'] {
