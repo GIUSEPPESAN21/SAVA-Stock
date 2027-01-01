@@ -152,7 +152,7 @@ def test_color_y_logo_propios_en_la_portada():
     _crear(color="#0f766e")
     contexto.guardar_logo("ana", _png())
     texto = _todo_el_texto(_app("ana"))
-    assert "--sb-primario:#0F766E" in texto and "class=\\'sp-logo-negocio" in texto
+    assert "--sb-primario:#0F766E" in texto and "class=\\'mc-logo" in texto
     normal = _todo_el_texto(_app(""))
     assert "--sb-primario:#8E1B3A" in normal and "class=\\'sp-logo-negocio" not in normal  # la demo
 

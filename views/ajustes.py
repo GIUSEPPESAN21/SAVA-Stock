@@ -5,6 +5,7 @@ import streamlit as st
 
 from core import config, demo, schema
 from core.timeutil import BOGOTA, now_utc
+from views import marca_cliente
 from views.contexto import Ctx, ejecutar
 from views.ui import encabezado, sello_sava
 
@@ -76,9 +77,12 @@ def render(ctx: Ctx) -> None:
 
     st.subheader("Acerca del programa", anchor=False)
     with st.container(border=True):
-        izq, der = st.columns([1, 2.2], vertical_alignment="center")
-        with izq:
-            sello_sava(fondo_oscuro=False)
+        if marca_cliente.actual():  # en el programa de un cliente, la tarjeta de SAVA ya va al pie de la pantalla
+            der = st.container()
+        else:
+            izq, der = st.columns([1, 2.2], vertical_alignment="center")
+            with izq:
+                sello_sava(fondo_oscuro=False)
         der.markdown(
             "**SAVA Stock** · suscripción.  \n"
             "Incluye: marca del negocio, venta con código de barras, inventario con alertas de stock mínimo, "

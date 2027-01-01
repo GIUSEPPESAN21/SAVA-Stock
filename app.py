@@ -17,6 +17,7 @@ from views import (
     centro,
     inicio,
     inventario,
+    marca_cliente,
     negocios,
     portada,
     reportes,
@@ -130,11 +131,13 @@ def main() -> None:
         estilos()
         _sin_base(exc)
         return
+    marca_cliente.fijar(None, "")
     estilos(negocio.paleta if negocio else tenants.paleta_de_perfil(perfil_negocio()))
     if slug and negocio is None:
         _no_encontrado()
         return
     if negocio and not negocio.activo:
+        marca_cliente.fijar(negocio, negocio.nombre, logo_de(negocio))
         _en_pausa(negocio.nombre)
         return
     configurada = clave_configurada(negocio)
@@ -143,22 +146,29 @@ def main() -> None:
     except BaseNoDisponibleError as exc:
         _sin_base(exc)
         return
-    nombre = ctx.cfg.get("negocio.nombre") or (negocio.nombre if negocio else "Mi negocio")
+    nombre = marca_cliente.nombre_visible(negocio, ctx.cfg.get("negocio.nombre", ""), ctx.es_demo)
     logo = logo_de(negocio)
+    cliente = marca_cliente.fijar(negocio, nombre, logo)
     if not sesion_abierta(slug, configurada):
         _login(nombre, slug, configurada, logo)
         return
     aviso_fin_de_sesion(ctx)
 
-    if negocio:  # el programa de un cliente lleva el logo de SAVA; el dorado es la marca ficticia de la demo
+    if cliente:
+        st.logo(marca_cliente.logo_menu(cliente, ctx.paleta.oscuro), size="large")
+    elif negocio:  # demo de SAVA con enlace propio; el dorado es la marca ficticia de la demo general
         st.logo("assets/sava-claro.png", size="large", icon_image="assets/sava-icono.png")
     else:
         st.logo("assets/logo.svg", size="large", icon_image="assets/icono.svg")
     with st.sidebar:
-        if logo:
-            st.html(f"<div class='sb-logo-negocio'><img src='{escape(logo)}' alt='{escape(nombre)}'></div>")
-        st.caption(" · ".join(x for x in (nombre, ctx.cfg.get("negocio.ciudad", "")) if x))
-        st.badge("Plan SAVA Stock", icon=":material/workspace_premium:", color="orange")
+        ciudad = ctx.cfg.get("negocio.ciudad", "")
+        if cliente:
+            st.html(marca_cliente.menu_html(cliente, ciudad))
+        else:
+            if logo:
+                st.html(f"<div class='sb-logo-negocio'><img src='{escape(logo)}' alt='{escape(nombre)}'></div>")
+            st.caption(" · ".join(x for x in (nombre, ciudad) if x))
+            st.badge("Plan SAVA Stock", icon=":material/workspace_premium:", color="orange")
         if ctx.es_demo:
             st.warning("Datos de demostración", icon=":material/science:")
         if ctx.demo_publica:
@@ -196,12 +206,15 @@ def main() -> None:
         paginas["Programa"].append(
             st.Page(lambda: negocios.render(ctx), title="Negocios", icon=":material/storefront:", url_path="negocios")
         )
+    if cliente:
+        paginas["Programa"] = [p for p in paginas["Programa"] if p.url_path != "sava"]
     nav = st.navigation(paginas)
     with st.sidebar:
         st.divider()
         if st.button("Salir", icon=":material/logout:", width="stretch"):
             salir(ctx)
-        sello_sava(fondo_oscuro=True)
+        if not cliente:  # en el programa de un cliente, SAVA va solo en la tarjeta del pie
+            sello_sava(fondo_oscuro=True)
     try:
         nav.run()
     except Exception as exc:  # noqa: BLE001 - cualquier falla inesperada: mensaje amable y soporte directo
@@ -211,6 +224,8 @@ def main() -> None:
                        enlace_whatsapp(f"Hola SAVA, falla en SAVA Stock ({nombre}). Pantalla: {nav.title}. "
                                        f"Detalle: {type(exc).__name__}: {str(exc)[:300]}"),
                        icon=":material/support_agent:")
+    if cliente:
+        sello_sava(fondo_oscuro=False)
     mostrar_avisos()  # «Cambio guardado» de lo que se guardó en esta recarga o justo antes de recargar
 
 
