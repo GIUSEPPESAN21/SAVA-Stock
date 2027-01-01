@@ -1,5 +1,10 @@
 # Cambios
 
+## Datos de SAVA al día · 2027-01-01
+- TikTok (@sava_soft) y YouTube (@savasoftware) llevan a las cuentas vigentes.
+- SAVA NFC se presenta como chip con página web y pago Bre-B, sin reseñas de Google.
+- Los planes dicen lo mismo en todos los programas: el color y el logo del negocio también vienen en Basic.
+
 ## Próxima versión · sesión de 12 horas
 - **La sesión dura 12 horas** desde que se ingresa la clave y ya no se pierde al recargar la página, cerrar la pestaña o
   perder la conexión un momento: queda una ficha firmada en una cookie del navegador, una por negocio (detalle en
