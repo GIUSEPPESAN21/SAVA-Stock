@@ -68,7 +68,7 @@ def _pantalla_espera(nombre: str, hasta: datetime) -> None:
 
 def _login(nombre: str, slug: str, configurada: str, logo: str) -> None:
     with portada.portada(_LOGO_SAVA, nombre, logo_negocio=logo):
-        portada_sesion()  # aviso de por qué se cerró la sesión (si se cerró) y borrar su cookie
+        portada_sesion(slug)  # aviso de por qué se cerró la sesión (si se cerró) y borrar su cookie
         if configurada == "demo" and not hay_nube():  # equipo de desarrollo: sin nube no hay datos que cuidar
             st.info("Modo de prueba sin base en la nube. Clave: **demo**", icon=":material/science:")
         else:
