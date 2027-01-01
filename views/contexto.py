@@ -2,21 +2,24 @@
 from __future__ import annotations
 
 import base64
+import logging
 import secrets
 import threading
 from dataclasses import dataclass
 
 import streamlit as st
 
-from core import auth, demo, logo, paleta, sava, schema, sesion, tenants
+from core import auth, demo, logo, maestra, paleta, sava, schema, sesion, tenants
 from core import config as cfg_mod
 from core.inventario import pedido_sugerido, stock_por_sku, tabla_inventario
 from core.money import format_cop
 from core.particionado import Archivos, ArchivosGitHub, ArchivosMemoria, BackendParticionado
 from core.storage import BaseNoDisponibleError, ConflictoError, GitHubBackend, MemoryBackend, Store
 from core.timeutil import hora_colombiana, local_date, now_utc, parse_iso_utc
+from views import ficha_navegador
 from views.avisos import avisar, mostrar, vigilar_conexion
 
+_registro_acceso = logging.getLogger("sava.acceso")
 _APP = "sava-stock"  # separa las fichas de sesión de esta app de las de otras apps de SAVA
 
 
@@ -181,14 +184,10 @@ def _cookie_oculta(html: str) -> None:
 
 
 def _token_del_navegador(slug: str) -> str | None:
-    try:
-        token = st.context.cookies.get(sesion.nombre_cookie(slug))
-    except Exception:  # noqa: BLE001 - sin navegador (pruebas) no hay cookie
-        return None
-    return str(token) if token else None
+    return ficha_navegador.leer(sesion.nombre_cookie(slug))
 
 
-_LLAVES_SESION = ("autenticado", "master_ok", "ver_admin", "_ficha", "_inicio", "_uso", "_cookie_pendiente")
+_LLAVES_SESION = ("autenticado", "master_ok", "ver_admin", "_ficha", "_inicio", "_uso", "_cookie_pendiente", "_soporte")
 
 
 def _cerrar(slug: str, aviso: str = "") -> None:
@@ -203,12 +202,14 @@ def _cerrar(slug: str, aviso: str = "") -> None:
         st.session_state["_aviso_login"] = aviso
 
 
-def abrir_sesion(slug: str, configurada: str) -> None:
+def abrir_sesion(slug: str, configurada: str, soporte: bool = False) -> None:
+    """`soporte`: entró SAVA con la clave maestra. No se recuerda en el navegador y dura 30 minutos sin uso."""
     ahora, clave = _ahora(), sesion.clave_negocio(slug)
     ficha = sesion.nueva(clave, configurada, _secreto_firma(), ahora)
     st.session_state.pop("_borrar_cookie", None)
     st.session_state.update({"autenticado": clave, "_ficha": ficha, "_inicio": ahora, "_uso": ahora,
-                             "_cookie_pendiente": sesion.firmar(ficha, _secreto_firma())})
+                             "_cookie_pendiente": None if soporte else sesion.firmar(ficha, _secreto_firma()),
+                             "_soporte": maestra.marca(_secreto("MASTER_PASSWORD")) if soporte else ""})
 
 
 def _restaurar(slug: str, configurada: str, ahora: int) -> bool:
@@ -238,6 +239,10 @@ def sesion_abierta(slug: str, configurada: str) -> bool:
     if sesion.estado(st.session_state.get("_inicio", 0), st.session_state.get("_uso", 0), ahora) == sesion.CERRADA:
         _cerrar(slug, f"La sesión se cerró por tiempo ({auth.SESION_HORAS} horas). Ingrese la clave de nuevo.")
         return False
+    soporte = st.session_state.get("_soporte")
+    if soporte and not maestra.sesion_sirve(soporte, _secreto("MASTER_PASSWORD"), st.session_state["_uso"], ahora):
+        _cerrar(slug, "La sesión se cerró por seguridad. Ingrese la clave de nuevo.")
+        return False
     st.session_state["_uso"] = ahora
     pendiente = st.session_state.pop("_cookie_pendiente", None)
     if pendiente:
@@ -246,11 +251,13 @@ def sesion_abierta(slug: str, configurada: str) -> bool:
     return True
 
 
-def portada_sesion() -> None:
-    """En la pantalla de la clave: borra la cookie de una sesión cerrada y dice por qué se cerró."""
+def portada_sesion(slug: str) -> None:
+    """En la pantalla de la clave: retoma la sesión guardada en el navegador, borra la cookie de una sesión cerrada y dice por qué se cerró."""
     nombre = st.session_state.pop("_borrar_cookie", None)
     if nombre:
         _cookie_oculta(sesion.script_borrar(nombre))
+    else:
+        ficha_navegador.pedir(sesion.nombre_cookie(slug))
     aviso = st.session_state.pop("_aviso_login", "")
     if aviso:
         st.warning(aviso, icon=":material/schedule:")
@@ -296,6 +303,26 @@ def clave_correcta(ingresada: str, configurada: str) -> bool:
     if configurada.startswith("pbkdf2$"):
         return tenants.verificar(ingresada, configurada)
     return auth.clave_valida(ingresada, configurada)
+
+
+@st.cache_resource(show_spinner=False)
+def freno_maestra() -> maestra.Freno:
+    """Uno solo para todos los negocios y para `?admin=1`: cambiar de enlace no da intentos nuevos."""
+    return maestra.Freno()
+
+
+def abre_maestra(ingresada: str) -> bool:
+    """¿Es la clave maestra de SAVA? Sirve en cualquier negocio, salvo un rato tras demasiados fallos en el servidor."""
+    return freno_maestra().abierto() and maestra.coincide(ingresada, _secreto("MASTER_PASSWORD"))
+
+
+def anotar_soporte(store: Store, lugar: str) -> None:
+    """Deja rastro del ingreso de SAVA en la base del negocio. Si no se puede guardar, igual entra."""
+    _registro_acceso.warning("Ingreso de soporte SAVA · %s", lugar)
+    try:
+        cfg_mod.anotar_soporte(store, now_utc().isoformat(timespec="seconds"))
+    except Exception:  # noqa: BLE001 - el rastro nunca impide entrar
+        _registro_acceso.exception("No se pudo anotar el ingreso de soporte")
 
 
 def obtener_ctx(negocio: tenants.Negocio | None = None) -> Ctx:

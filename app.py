@@ -8,7 +8,7 @@ from pathlib import Path
 import streamlit as st
 
 from core import auth, sava, tenants
-from core.storage import BaseNoDisponibleError
+from core.storage import BaseNoDisponibleError, Store
 from core.timeutil import hora_colombiana, now_utc
 from views import (
     ajustes,
@@ -26,12 +26,15 @@ from views import (
 )
 from views.avisos import mostrar as mostrar_avisos
 from views.contexto import (
+    abre_maestra,
     abrir_sesion,
+    anotar_soporte,
     aviso_fin_de_sesion,
     clave_configurada,
     clave_correcta,
     directorio,
     estado_guardado,
+    freno_maestra,
     hay_nube,
     logo_de,
     navegador,
@@ -62,9 +65,9 @@ def _pantalla_espera(nombre: str, hasta: datetime) -> None:
     st.stop()
 
 
-def _login(nombre: str, slug: str, configurada: str, logo: str) -> None:
+def _login(nombre: str, slug: str, configurada: str, logo: str, store: Store) -> None:
     with portada.portada(_LOGO_SAVA, nombre, logo_negocio=logo):
-        portada_sesion()  # aviso de por qué se cerró la sesión (si se cerró) y borrar su cookie
+        portada_sesion(slug)  # aviso de por qué se cerró la sesión (si se cerró) y borrar su cookie
         if configurada == "demo" and not hay_nube():  # equipo de desarrollo: sin nube no hay datos que cuidar
             st.info("Modo de prueba sin base en la nube. Clave: **demo**", icon=":material/science:")
         else:
@@ -82,11 +85,15 @@ def _login(nombre: str, slug: str, configurada: str, logo: str) -> None:
             if st.form_submit_button("Entrar", type="primary", width="stretch"):
                 if limite.bloqueado_hasta(quien, now_utc()) is not None:
                     st.rerun()
-                if clave_correcta(clave, configurada):
+                con_maestra = False
+                if clave_correcta(clave, configurada) or (con_maestra := abre_maestra(clave)):
+                    if con_maestra:
+                        anotar_soporte(store, slug or "principal")
                     limite.registrar_exito(quien)
-                    abrir_sesion(slug, configurada)
+                    abrir_sesion(slug, configurada, soporte=con_maestra)
                     st.rerun()
                 limite.registrar_fallo(quien, now_utc())
+                freno_maestra().fallo()
                 if limite.bloqueado_hasta(quien, now_utc()) is not None:
                     st.rerun()
                 st.error("Clave incorrecta.")
@@ -143,7 +150,7 @@ def main() -> None:
     logo = logo_de(negocio)
     cliente = marca_cliente.fijar(negocio, nombre, logo)
     if not sesion_abierta(slug, configurada):
-        _login(nombre, slug, configurada, logo)
+        _login(nombre, slug, configurada, logo, ctx.store)
         return
     aviso_fin_de_sesion(ctx)
 
