@@ -4,6 +4,9 @@
 - TikTok (@sava_soft) y YouTube (@savasoftware) llevan a las cuentas vigentes.
 - SAVA NFC se presenta como chip con página web y pago Bre-B, sin reseñas de Google.
 - Los planes dicen lo mismo en todos los programas: el color y el logo del negocio también vienen en Basic.
+## Lema en la portada · 1-ene-2027
+- La portada de acceso y «Conoce SAVA» muestran el lema «SAVA Lleva La Tecnología A Tu Negocio Para Hacerlo Crecer» en
+  lugar de la frase anterior. Los botones y mensajes dicen «visita gratis». Una prueba impide que vuelvan los textos viejos.
 
 ## Próxima versión · sesión de 12 horas
 - **La sesión dura 12 horas** desde que se ingresa la clave y ya no se pierde al recargar la página, cerrar la pestaña o
