@@ -7,4 +7,4 @@ Pillow==13.0.0
 requests==2.34.2
 tzdata
 zxing-cpp==3.2.2
-# Reinicio de la app en Streamlit: 2027-01-01, el lema en la portada
+# Reinicio de la app en Streamlit: 2027-01-01, datos de SAVA al día
