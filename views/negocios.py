@@ -11,9 +11,11 @@ from core.logo import preparar
 from core.timeutil import now_utc
 from views.contexto import (
     Ctx,
-    clave_correcta,
+    abre_maestra,
+    anotar_soporte,
     directorio,
     ejecutar,
+    freno_maestra,
     guardar_logo,
     logo_de,
     navegador,
@@ -51,7 +53,7 @@ def render(ctx: Ctx) -> None:
                    "(ver DEPLOY.md).", icon=":material/key_off:")
         return
     if not st.session_state.get("master_ok"):
-        _acceso(maestra)
+        _acceso(ctx)
         return
     _demos()
     _nuevos()
@@ -59,19 +61,21 @@ def render(ctx: Ctx) -> None:
     _nuevo_formulario()
 
 
-def _acceso(maestra: str) -> None:
+def _acceso(ctx: Ctx) -> None:
     limite, quien = _limite_maestro(), navegador()
-    if limite.bloqueado_hasta(quien, now_utc()) is not None:
+    if limite.bloqueado_hasta(quien, now_utc()) is not None or not freno_maestra().abierto():
         st.error("Demasiados intentos. Espere unos minutos.", icon=":material/lock:")
         return
     with st.form("acceso_maestro"):
         clave = st.text_input("Clave maestra de SAVA", type="password")
         if st.form_submit_button("Entrar", type="primary"):
-            if clave_correcta(clave, maestra):
+            if abre_maestra(clave):
+                anotar_soporte(ctx.store, "Negocios")
                 limite.registrar_exito(quien)
                 st.session_state["master_ok"] = True
                 st.rerun()
             limite.registrar_fallo(quien, now_utc())
+            freno_maestra().fallo()
             st.error("Clave incorrecta.")
 
 

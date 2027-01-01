@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 import secrets
 import threading
 from dataclasses import dataclass
@@ -18,6 +19,7 @@ from core.timeutil import hora_colombiana, local_date, now_utc, parse_iso_utc
 from views import ficha_navegador
 from views.avisos import avisar, mostrar, vigilar_conexion
 
+_registro_acceso = logging.getLogger("sava.acceso")
 _APP = "sava-stock"  # separa las fichas de sesión de esta app de las de otras apps de SAVA
 
 
@@ -303,9 +305,24 @@ def clave_correcta(ingresada: str, configurada: str) -> bool:
     return auth.clave_valida(ingresada, configurada)
 
 
+@st.cache_resource(show_spinner=False)
+def freno_maestra() -> maestra.Freno:
+    """Uno solo para todos los negocios y para `?admin=1`: cambiar de enlace no da intentos nuevos."""
+    return maestra.Freno()
+
+
 def abre_maestra(ingresada: str) -> bool:
-    """¿Es la clave maestra de SAVA? Sirve en cualquier negocio; cada ingreso queda en el registro del servidor."""
-    return maestra.coincide(ingresada, _secreto("MASTER_PASSWORD"))
+    """¿Es la clave maestra de SAVA? Sirve en cualquier negocio, salvo un rato tras demasiados fallos en el servidor."""
+    return freno_maestra().abierto() and maestra.coincide(ingresada, _secreto("MASTER_PASSWORD"))
+
+
+def anotar_soporte(store: Store, lugar: str) -> None:
+    """Deja rastro del ingreso de SAVA en la base del negocio. Si no se puede guardar, igual entra."""
+    _registro_acceso.warning("Ingreso de soporte SAVA · %s", lugar)
+    try:
+        cfg_mod.anotar_soporte(store, now_utc().isoformat(timespec="seconds"))
+    except Exception:  # noqa: BLE001 - el rastro nunca impide entrar
+        _registro_acceso.exception("No se pudo anotar el ingreso de soporte")
 
 
 def obtener_ctx(negocio: tenants.Negocio | None = None) -> Ctx:

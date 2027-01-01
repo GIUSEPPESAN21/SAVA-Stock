@@ -25,6 +25,9 @@ ETIQUETAS: dict[str, str] = {
     "recibo.mensaje": "Mensaje al pie del recibo",
 }
 
+# Clave interna que el programa escribe (no aparece en el formulario).
+SOPORTE = "soporte.ultimo_ingreso"
+
 
 def leer(store: Store) -> dict[str, str]:
     cfg = dict(DEFAULTS)
@@ -32,6 +35,16 @@ def leer(store: Store) -> dict[str, str]:
     for _, fila in df.iterrows():
         cfg[str(fila["clave"])] = str(fila["valor"])
     return cfg
+
+
+def anotar_soporte(store: Store, cuando: str) -> None:
+    """Deja fecha del último ingreso de SAVA con la clave maestra. Cambia un dato, así que siempre llega a la base
+    (y al historial del repositorio de datos), también en los negocios guardados por mes."""
+    with store.transaction("Ingreso de soporte SAVA") as tx:
+        df = tx.tabla(schema.CONFIG)
+        actual = {str(r["clave"]): str(r["valor"]) for _, r in df.iterrows()}
+        actual[SOPORTE] = cuando
+        tx.reemplazar(schema.CONFIG, _a_df(actual))
 
 
 def guardar(store: Store, cambios: dict[str, str]) -> None:

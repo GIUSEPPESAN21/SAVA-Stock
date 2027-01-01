@@ -1,7 +1,6 @@
 """SAVA Stock: un solo programa para varios negocios (`?n=`). Solo enrutado, sesión y acceso."""
 from __future__ import annotations
 
-import logging
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -9,7 +8,7 @@ from pathlib import Path
 import streamlit as st
 
 from core import auth, sava, tenants
-from core.storage import BaseNoDisponibleError
+from core.storage import BaseNoDisponibleError, Store
 from core.timeutil import hora_colombiana, now_utc
 from views import (
     ajustes,
@@ -29,11 +28,13 @@ from views.avisos import mostrar as mostrar_avisos
 from views.contexto import (
     abre_maestra,
     abrir_sesion,
+    anotar_soporte,
     aviso_fin_de_sesion,
     clave_configurada,
     clave_correcta,
     directorio,
     estado_guardado,
+    freno_maestra,
     hay_nube,
     logo_de,
     navegador,
@@ -50,8 +51,6 @@ st.set_page_config(page_title="SAVA Stock · Inventario y ventas · SAVA Softwar
 
 _LOGO_SAVA = Path(__file__).resolve().parent / "assets" / "sava-claro.png"
 
-_registro = logging.getLogger("sava.acceso")
-
 
 @st.cache_resource(show_spinner=False)
 def _limite(slug: str) -> auth.LimiteIntentos:
@@ -66,7 +65,7 @@ def _pantalla_espera(nombre: str, hasta: datetime) -> None:
     st.stop()
 
 
-def _login(nombre: str, slug: str, configurada: str, logo: str) -> None:
+def _login(nombre: str, slug: str, configurada: str, logo: str, store: Store) -> None:
     with portada.portada(_LOGO_SAVA, nombre, logo_negocio=logo):
         portada_sesion(slug)  # aviso de por qué se cerró la sesión (si se cerró) y borrar su cookie
         if configurada == "demo" and not hay_nube():  # equipo de desarrollo: sin nube no hay datos que cuidar
@@ -89,11 +88,12 @@ def _login(nombre: str, slug: str, configurada: str, logo: str) -> None:
                 con_maestra = False
                 if clave_correcta(clave, configurada) or (con_maestra := abre_maestra(clave)):
                     if con_maestra:
-                        _registro.warning("Ingreso de soporte SAVA · negocio=%s", slug or "principal")
+                        anotar_soporte(store, slug or "principal")
                     limite.registrar_exito(quien)
                     abrir_sesion(slug, configurada, soporte=con_maestra)
                     st.rerun()
                 limite.registrar_fallo(quien, now_utc())
+                freno_maestra().fallo()
                 if limite.bloqueado_hasta(quien, now_utc()) is not None:
                     st.rerun()
                 st.error("Clave incorrecta.")
@@ -150,7 +150,7 @@ def main() -> None:
     logo = logo_de(negocio)
     cliente = marca_cliente.fijar(negocio, nombre, logo)
     if not sesion_abierta(slug, configurada):
-        _login(nombre, slug, configurada, logo)
+        _login(nombre, slug, configurada, logo, ctx.store)
         return
     aviso_fin_de_sesion(ctx)
 

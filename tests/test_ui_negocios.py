@@ -334,3 +334,75 @@ def test_sin_clave_maestra_solo_abre_la_del_negocio():
     assert any("incorrecta" in e.value for e in at.error)
     _entrar(at, "clave-de-prueba")
     assert at.session_state["autenticado"] == "_"
+
+
+def test_el_freno_de_la_maestra_es_uno_para_todos_los_enlaces_y_el_negocio_sigue_entrando():
+    from views.contexto import freno_maestra
+
+    at = _app(APP_PASSWORD="clave-de-prueba", MASTER_PASSWORD="maestra-inventada-7")
+    _entrar(at, "mala")
+    for _ in range(29):  # los demás fallos llegan de otros enlaces o de ?admin=1
+        freno_maestra().fallo()
+    _entrar(at, "maestra-inventada-7")
+    assert "autenticado" not in at.session_state
+    admin = AppTest.from_string(
+        "from views import negocios\nfrom views.contexto import obtener_ctx\nnegocios.render(obtener_ctx())",
+        default_timeout=90,
+    )
+    admin.secrets["MASTER_PASSWORD"] = "maestra-inventada-7"
+    admin.run()
+    assert any("Demasiados intentos" in e.value for e in admin.error)
+    assert not admin.text_input
+    _entrar(at, "clave-de-prueba")
+    assert at.session_state["autenticado"] == "_"
+
+
+def test_fallar_en_negocios_tambien_gasta_el_freno(monkeypatch):
+    from core import maestra
+
+    fallos = []
+    monkeypatch.setattr(maestra.Freno, "fallo", lambda self: fallos.append(1))
+    at = AppTest.from_string(
+        "from views import negocios\nfrom views.contexto import obtener_ctx\nnegocios.render(obtener_ctx())",
+        default_timeout=90,
+    )
+    at.secrets["MASTER_PASSWORD"] = "maestra-inventada-7"
+    at.run()
+    at.text_input[0].input("mala")
+    at.button[0].click().run()
+    assert fallos == [1]
+
+
+def test_cada_ingreso_de_soporte_queda_anotado_y_un_fallo_al_anotar_no_impide_entrar(monkeypatch):
+    from core import config
+    from views import contexto
+
+    anotados = []
+    monkeypatch.setattr(contexto.cfg_mod, "anotar_soporte", lambda store, cuando: anotados.append(cuando))
+    _entrar(_app(APP_PASSWORD="clave-de-prueba", MASTER_PASSWORD="maestra-inventada-7"), "clave-de-prueba")
+    assert anotados == []  # el ingreso del negocio no se anota como soporte
+    _entrar(_app(APP_PASSWORD="clave-de-prueba", MASTER_PASSWORD="maestra-inventada-7"), "maestra-inventada-7")
+    assert len(anotados) == 1
+
+    def falla(store, cuando):
+        raise RuntimeError("sin nube")
+
+    monkeypatch.setattr(config, "anotar_soporte", falla)
+    at = _entrar(_app(APP_PASSWORD="clave-de-prueba", MASTER_PASSWORD="maestra-inventada-7"), "maestra-inventada-7")
+    assert at.session_state["autenticado"] == "_"
+
+
+def test_el_rastro_de_soporte_llega_a_la_base_de_un_negocio_guardado_por_mes():
+    from core import config
+    from core.particionado import ArchivosMemoria, BackendParticionado
+    from core.storage import Store
+
+    archivos = ArchivosMemoria()
+    store = Store(BackendParticionado(archivos, "negocios/uno"))
+    store.cargar()
+    for cuando in ("2027-01-01T10:00:00+00:00", "2027-01-02T10:00:00+00:00"):
+        config.anotar_soporte(store, cuando)
+        assert store.esperar_guardado()
+        otra = Store(BackendParticionado(archivos, "negocios/uno"))
+        otra.cargar()
+        assert config.leer(otra)[config.SOPORTE] == cuando
