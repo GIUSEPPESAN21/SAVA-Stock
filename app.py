@@ -1,6 +1,7 @@
 """SAVA Stock: un solo programa para varios negocios (`?n=`). Solo enrutado, sesión y acceso."""
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -25,6 +26,7 @@ from views import (
 )
 from views.avisos import mostrar as mostrar_avisos
 from views.contexto import (
+    abre_maestra,
     abrir_sesion,
     aviso_fin_de_sesion,
     clave_configurada,
@@ -46,6 +48,8 @@ from views.ui import enlace_whatsapp, estilos, sello_sava
 st.set_page_config(page_title="SAVA Stock · Inventario y ventas · SAVA Software", page_icon=":material/inventory_2:", layout="wide")
 
 _LOGO_SAVA = Path(__file__).resolve().parent / "assets" / "sava-claro.png"
+
+_registro = logging.getLogger("sava.acceso")
 
 
 @st.cache_resource(show_spinner=False)
@@ -81,9 +85,12 @@ def _login(nombre: str, slug: str, configurada: str, logo: str) -> None:
             if st.form_submit_button("Entrar", type="primary", width="stretch"):
                 if limite.bloqueado_hasta(quien, now_utc()) is not None:
                     st.rerun()
-                if clave_correcta(clave, configurada):
+                con_maestra = False
+                if clave_correcta(clave, configurada) or (con_maestra := abre_maestra(clave)):
+                    if con_maestra:
+                        _registro.warning("Ingreso de soporte SAVA · negocio=%s", slug or "principal")
                     limite.registrar_exito(quien)
-                    abrir_sesion(slug, configurada)
+                    abrir_sesion(slug, configurada, soporte=con_maestra)
                     st.rerun()
                 limite.registrar_fallo(quien, now_utc())
                 if limite.bloqueado_hasta(quien, now_utc()) is not None:

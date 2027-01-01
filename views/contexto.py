@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import streamlit as st
 
-from core import auth, demo, logo, paleta, sava, schema, sesion, tenants
+from core import auth, demo, logo, maestra, paleta, sava, schema, sesion, tenants
 from core import config as cfg_mod
 from core.inventario import pedido_sugerido, stock_por_sku, tabla_inventario
 from core.money import format_cop
@@ -188,7 +188,7 @@ def _token_del_navegador(slug: str) -> str | None:
     return str(token) if token else None
 
 
-_LLAVES_SESION = ("autenticado", "master_ok", "ver_admin", "_ficha", "_inicio", "_uso", "_cookie_pendiente")
+_LLAVES_SESION = ("autenticado", "master_ok", "ver_admin", "_ficha", "_inicio", "_uso", "_cookie_pendiente", "_soporte")
 
 
 def _cerrar(slug: str, aviso: str = "") -> None:
@@ -203,12 +203,14 @@ def _cerrar(slug: str, aviso: str = "") -> None:
         st.session_state["_aviso_login"] = aviso
 
 
-def abrir_sesion(slug: str, configurada: str) -> None:
+def abrir_sesion(slug: str, configurada: str, soporte: bool = False) -> None:
+    """`soporte`: entró SAVA con la clave maestra. No se recuerda en el navegador y dura 30 minutos sin uso."""
     ahora, clave = _ahora(), sesion.clave_negocio(slug)
     ficha = sesion.nueva(clave, configurada, _secreto_firma(), ahora)
     st.session_state.pop("_borrar_cookie", None)
     st.session_state.update({"autenticado": clave, "_ficha": ficha, "_inicio": ahora, "_uso": ahora,
-                             "_cookie_pendiente": sesion.firmar(ficha, _secreto_firma())})
+                             "_cookie_pendiente": None if soporte else sesion.firmar(ficha, _secreto_firma()),
+                             "_soporte": maestra.marca(_secreto("MASTER_PASSWORD")) if soporte else ""})
 
 
 def _restaurar(slug: str, configurada: str, ahora: int) -> bool:
@@ -237,6 +239,10 @@ def sesion_abierta(slug: str, configurada: str) -> bool:
         return False
     if sesion.estado(st.session_state.get("_inicio", 0), st.session_state.get("_uso", 0), ahora) == sesion.CERRADA:
         _cerrar(slug, f"La sesión se cerró por tiempo ({auth.SESION_HORAS} horas). Ingrese la clave de nuevo.")
+        return False
+    soporte = st.session_state.get("_soporte")
+    if soporte and not maestra.sesion_sirve(soporte, _secreto("MASTER_PASSWORD"), st.session_state["_uso"], ahora):
+        _cerrar(slug, "La sesión se cerró por seguridad. Ingrese la clave de nuevo.")
         return False
     st.session_state["_uso"] = ahora
     pendiente = st.session_state.pop("_cookie_pendiente", None)
@@ -296,6 +302,11 @@ def clave_correcta(ingresada: str, configurada: str) -> bool:
     if configurada.startswith("pbkdf2$"):
         return tenants.verificar(ingresada, configurada)
     return auth.clave_valida(ingresada, configurada)
+
+
+def abre_maestra(ingresada: str) -> bool:
+    """¿Es la clave maestra de SAVA? Sirve en cualquier negocio; cada ingreso queda en el registro del servidor."""
+    return maestra.coincide(ingresada, _secreto("MASTER_PASSWORD"))
 
 
 def obtener_ctx(negocio: tenants.Negocio | None = None) -> Ctx:

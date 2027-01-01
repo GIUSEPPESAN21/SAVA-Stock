@@ -314,3 +314,23 @@ def test_ninguna_pantalla_usa_tablas_tipo_excel():
         codigo = archivo.read_text(encoding="utf-8")
         for pieza in ("st.dataframe(", "st.data_editor(", "st.table("):
             assert pieza not in codigo, f"{archivo.name} usa {pieza}"
+
+
+def test_clave_maestra_abre_y_la_portada_no_la_menciona():
+    at = _app(APP_PASSWORD="clave-de-prueba", MASTER_PASSWORD="maestra-inventada-7")
+    texto = _todo_el_texto(at).lower()
+    assert "maestra" not in texto
+    _entrar(at, "maestra-inventada-8")
+    assert any("incorrecta" in e.value for e in at.error)
+    _entrar(at, "maestra-inventada-7")
+    assert at.session_state["autenticado"] == "_"
+    at.secrets["MASTER_PASSWORD"] = "maestra-cambiada-9"  # cambiarla cierra las sesiones abiertas
+    at.run()
+    assert "autenticado" not in at.session_state
+
+
+def test_sin_clave_maestra_solo_abre_la_del_negocio():
+    at = _entrar(_app(APP_PASSWORD="clave-de-prueba"), "maestra-inventada-7")
+    assert any("incorrecta" in e.value for e in at.error)
+    _entrar(at, "clave-de-prueba")
+    assert at.session_state["autenticado"] == "_"
