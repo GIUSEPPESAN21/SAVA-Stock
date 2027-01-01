@@ -48,7 +48,8 @@ _CSS = f"""<style>
   font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }}
 .sp-hero h1 {{ color: #FFFFFF; font-size: 2.05rem; line-height: 1.1; margin: .7rem 0 .45rem 0; font-weight: 800;
   letter-spacing: -.01em; padding: 0; }}
-.sp-hero h1 span {{ color: {_AZUL_SUAVE}; font-size: 1.55rem; font-weight: 700; }}
+.sp-hero h1 span {{ color: {_AZUL_SUAVE}; display: inline-block; margin-top: .35rem; font-size: 1.3rem; line-height: 1.25;
+  font-weight: 700; text-wrap: balance; }}
 .sp-hero p {{ color: var(--sb-sobre-oscuro); font-size: 1.04rem; margin: .2rem 0 0 0; }}
 .sp-hero ul {{ color: #FFFFFF; margin: 1rem 0 0 0; padding: 0; list-style: none; }}
 .sp-hero li {{ margin: .38rem 0; padding-left: 1.7rem; position: relative; }}
@@ -121,7 +122,7 @@ def hero_html(logo_sava_blanco: Path) -> str:
         "<div class='sp-hero'>"
         f"<img src='{_logo(logo_sava_blanco)}' alt='SAVA Software'>"
         f"<span class='sp-plan'>Plan {escape(sava.PRODUCTO)} · {escape(plan.etiqueta)}</span>"
-        f"<h1>{escape(sava.PRODUCTO)}<br><span>Tu negocio, bajo control.</span></h1>"
+        f"<h1>{escape(sava.PRODUCTO)}<br><span>{escape(sava.LEMA)}</span></h1>"
         f"<p>{escape(plan.para_quien)}</p>"
         f"<ul>{puntos}</ul>"
         + _nivel_html(i)
@@ -143,7 +144,7 @@ def portada(logo_sava_blanco: Path, negocio: str, pie: bool = True, logo_negocio
                 hero = hero_html(logo_sava_blanco)
             except Exception:  # la portada nunca impide entrar al programa
                 hero = (f"<div class='sp-hero'><img src='{_logo(logo_sava_blanco)}' alt='SAVA Software'>"
-                        f"<h1>{escape(sava.PRODUCTO)}<br><span>Tu negocio, bajo control.</span></h1></div>")
+                        f"<h1>{escape(sava.PRODUCTO)}<br><span>{escape(sava.LEMA)}</span></h1></div>")
             st.html(hero)
         with der, st.container(key="sp_login"):
             st.html(f"<span class='sp-sello'>{escape(sava.PRODUCTO)} · Acceso seguro</span>")
