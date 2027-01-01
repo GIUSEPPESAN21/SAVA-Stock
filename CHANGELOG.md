@@ -4,6 +4,15 @@
 - La tarjeta «Hecho por SAVA Software» toma fondo, borde, letra y botones de la paleta del programa y es más discreta. Ya no
   lleva grafito, verde de WhatsApp ni degradado de Instagram fijos. El logo va en negro sobre claro y en blanco sobre oscuro.
 
+## Marca del cliente en su programa · 2027-01-01
+- En el enlace de cada cliente, la entrada, el menú y los encabezados llevan su logo (o sus iniciales), su nombre y su
+  color. SAVA aparece solo en la tarjeta del pie. Las demos de SAVA siguen igual (`views/marca_cliente.py`).
+
+## Datos de SAVA al día · 2027-01-01
+- TikTok (@sava_soft) y YouTube (@savasoftware) llevan a las cuentas vigentes.
+- SAVA NFC se presenta como chip con página web y pago Bre-B, sin reseñas de Google.
+- Los planes dicen lo mismo en todos los programas: el color y el logo del negocio también vienen en Basic.
+
 ## Lema en la portada · 1-ene-2027
 - La portada de acceso y «Conoce SAVA» muestran el lema «SAVA Lleva La Tecnología A Tu Negocio Para Hacerlo Crecer» en
   lugar de la frase anterior. Los botones y mensajes dicen «visita gratis». Una prueba impide que vuelvan los textos viejos.

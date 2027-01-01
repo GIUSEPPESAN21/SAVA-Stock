@@ -41,10 +41,10 @@ WEB = "https://savasoftware.streamlit.app"
 INSTAGRAM_USUARIO = "savasoftware"
 INSTAGRAM = "https://www.instagram.com/savasoftware"
 INSTAGRAM_DM = "https://ig.me/m/savasoftware"
-TIKTOK_USUARIO = "sava_tech_ia"
-TIKTOK = "https://www.tiktok.com/@sava_tech_ia"
+TIKTOK_USUARIO = "sava_soft"
+TIKTOK = "https://www.tiktok.com/@sava_soft"
 LINKEDIN = "https://www.linkedin.com/company/savasoftware/"
-YOUTUBE = "https://www.youtube.com/@Giuseppe_san"
+YOUTUBE = "https://www.youtube.com/@savasoftware"
 GITHUB = "https://github.com/GIUSEPPESAN21"
 
 REDES: list[tuple[str, str]] = [
@@ -75,11 +75,11 @@ SERVICIOS: tuple[Servicio, ...] = (
         "Hola SAVA, quiero saber cómo funciona SAVA Stock para mi negocio. Mi negocio y ciudad: ",
     ),
     Servicio(
-        "SAVA NFC", "Más seguidores y reseñas",
-        "Tus clientes acercan el celular y llegan a tus redes o a dejarte una reseña.",
-        ("Una placa para tu mostrador o tus mesas", "Abre tu Instagram, WhatsApp o reseñas de Google",
-         "Funciona sin apps: solo acercar el celular", "La programamos con tu enlace"),
-        "Hola SAVA, quiero saber cómo funcionan las etiquetas SAVA NFC para mi negocio. Mi negocio y ciudad: ",
+        "SAVA NFC", "Tu página web con pago",
+        "Tus clientes acercan el celular al chip y se abre tu página, con tu llave Bre-B para pagarte.",
+        ("Un chip para tu mostrador o tus mesas", "Página web con tu logo, tu pago Bre-B y tus redes",
+         "Funciona sin apps: solo acercar el celular", "Te lo entregamos programado"),
+        "Hola SAVA, quiero saber cómo funciona el chip SAVA NFC para mi negocio. Mi negocio y ciudad: ",
     ),
     Servicio(
         "SAVA Setup", "Instalación y capacitación",
@@ -132,7 +132,7 @@ PLANES: tuple[Plan, ...] = (
         ("Todo lo de Stock, de uso permanente", "Usuarios por rol con clave propia y trazabilidad",
          "Devoluciones, cambios y cierre de mes archivado", "Etiquetas de precio con código de barras",
          "Instalación y capacitación de hasta 10 personas", "12 meses de SAVA Care y refuerzo a los 30 días",
-         "Informe de procesos de ingeniería industrial", "2 etiquetas SAVA NFC"),
+         "Informe de procesos de ingeniería industrial", "2 chips SAVA NFC"),
     ),
 )
 
@@ -161,7 +161,7 @@ COMPARATIVO: tuple[tuple[str, str, str, str], ...] = (
     ("Soporte y mejoras (SAVA Care)", "6 meses", "6 meses", "12 meses"),
     ("Refuerzo de capacitación a los 30 días", "no", "no", "si"),
     ("Informe de procesos de ingeniería industrial", "no", "no", "si"),
-    ("Etiquetas SAVA NFC", "Aparte", "Aparte", "2 incluidas"),
+    ("Chip SAVA NFC", "Aparte", "Aparte", "2 incluidos"),
     ("Tamaño del equipo", "Pequeño", "Hasta 10 personas", "Más de 10 personas"),
 )
 

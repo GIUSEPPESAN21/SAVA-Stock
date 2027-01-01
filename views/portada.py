@@ -16,7 +16,7 @@ from pathlib import Path
 import streamlit as st
 
 from core import sava
-from views import marca
+from views import marca, marca_cliente
 
 _TINTA = "var(--sb-tinta)"
 _AZUL = "var(--sb-primario)"
@@ -136,19 +136,21 @@ def portada(logo_sava_blanco: Path, negocio: str, pie: bool = True, logo_negocio
 
     `pie=False` cuando el programa ya pinta su propio pie de SAVA. `logo_negocio`: imagen como data URI.
     """
+    cliente = marca_cliente.actual()
     st.html(_CSS)
     with st.container(key="sp_portada"):
         izq, der = st.columns(2, gap="large", vertical_alignment="center")
         with izq:
             try:
-                hero = hero_html(logo_sava_blanco)
+                hero = marca_cliente.hero_html(cliente) if cliente else hero_html(logo_sava_blanco)
             except Exception:  # la portada nunca impide entrar al programa
                 hero = (f"<div class='sp-hero'><img src='{_logo(logo_sava_blanco)}' alt='SAVA Software'>"
                         f"<h1>{escape(sava.PRODUCTO)}<br><span>{escape(sava.LEMA)}</span></h1></div>")
             st.html(hero)
         with der, st.container(key="sp_login"):
-            st.html(f"<span class='sp-sello'>{escape(sava.PRODUCTO)} · Acceso seguro</span>")
-            if logo_negocio:
+            sello = "Acceso seguro" if cliente else f"{sava.PRODUCTO} · Acceso seguro"
+            st.html(f"<span class='sp-sello'>{escape(sello)}</span>")
+            if logo_negocio and not cliente:  # el del cliente ya va grande en el panel
                 st.html(f"<img class='sp-logo-negocio' src='{escape(logo_negocio)}' alt='{escape(negocio)}'>")
             st.subheader(negocio, anchor=False)
             yield
