@@ -15,6 +15,7 @@ from core.money import format_cop
 from core.particionado import Archivos, ArchivosGitHub, ArchivosMemoria, BackendParticionado
 from core.storage import BaseNoDisponibleError, ConflictoError, GitHubBackend, MemoryBackend, Store
 from core.timeutil import hora_colombiana, local_date, now_utc, parse_iso_utc
+from views import ficha_navegador
 from views.avisos import avisar, mostrar, vigilar_conexion
 
 _APP = "sava-stock"  # separa las fichas de sesión de esta app de las de otras apps de SAVA
@@ -181,11 +182,7 @@ def _cookie_oculta(html: str) -> None:
 
 
 def _token_del_navegador(slug: str) -> str | None:
-    try:
-        token = st.context.cookies.get(sesion.nombre_cookie(slug))
-    except Exception:  # noqa: BLE001 - sin navegador (pruebas) no hay cookie
-        return None
-    return str(token) if token else None
+    return ficha_navegador.leer(sesion.nombre_cookie(slug))
 
 
 _LLAVES_SESION = ("autenticado", "master_ok", "ver_admin", "_ficha", "_inicio", "_uso", "_cookie_pendiente")
@@ -246,11 +243,13 @@ def sesion_abierta(slug: str, configurada: str) -> bool:
     return True
 
 
-def portada_sesion() -> None:
-    """En la pantalla de la clave: borra la cookie de una sesión cerrada y dice por qué se cerró."""
+def portada_sesion(slug: str) -> None:
+    """En la pantalla de la clave: retoma la sesión guardada en el navegador, borra la cookie de una sesión cerrada y dice por qué se cerró."""
     nombre = st.session_state.pop("_borrar_cookie", None)
     if nombre:
         _cookie_oculta(sesion.script_borrar(nombre))
+    else:
+        ficha_navegador.pedir(sesion.nombre_cookie(slug))
     aviso = st.session_state.pop("_aviso_login", "")
     if aviso:
         st.warning(aviso, icon=":material/schedule:")
