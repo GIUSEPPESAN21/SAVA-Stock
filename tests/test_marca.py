@@ -20,10 +20,19 @@ def test_tarjeta_de_pie():
     assert "url(data:image/png;base64," in marca.CSS  # el logo está en assets/
 
 
-def test_tarjeta_toma_el_color_del_negocio():
-    assert "--sb-suave" in marca.CSS and "style=" not in marca.bloque_html()
-    assert "style='--svc:#5EC9BB'" in marca.bloque_html(acento="#5EC9BB")
-    assert "style=" not in marca.bloque_html(acento="red;}x{")
+def test_tarjeta_toma_los_colores_del_programa():
+    for variable in ("--sb-primario", "--sb-tinta", "--sb-linea"):
+        assert variable in marca.CSS
+    for ajeno in ("#25D366", "#6D28D9", "#0D1117"):  # ni verde de WhatsApp, ni degradado de Instagram, ni grafito fijo
+        assert ajeno not in marca.CSS
+    assert "style=" not in marca.bloque_html()
+    assert "style='--sv-boton:#0F766E'" in marca.bloque_html(colores={"boton": "#0F766E"})
+    assert "style=" not in marca.bloque_html(colores={"boton": "red;}x{", "otra": "#0F766E"})
+
+
+def test_logo_negro_en_claro_y_blanco_en_oscuro():
+    assert "--sv-logo: brightness(0)" in marca.CSS and "--sv-logo: none" in marca.CSS
+    assert "svm-oscura" not in marca.bloque_html() and "svm-oscura" in marca.bloque_html(lateral=True, oscuro=True)
 
 
 def test_tarjeta_lateral_con_derechos():

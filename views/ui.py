@@ -124,9 +124,9 @@ _RAIZ = Path(__file__).resolve().parent.parent / "assets"
 def sello_sava(fondo_oscuro: bool = True) -> None:
     """Tarjeta de SAVA (logo, nombre, lema, enlace, WhatsApp e Instagram) para la barra lateral y Ajustes.
 
-    `fondo_oscuro` se deja por compatibilidad: la tarjeta trae su propio fondo oscuro de marca.
+    `fondo_oscuro`: versión angosta con letra y logo en blanco, para la barra lateral.
     """
-    st.html(marca.bloque_html(lateral=fondo_oscuro))
+    st.html(marca.bloque_html(lateral=fondo_oscuro, oscuro=fondo_oscuro))
 
 
 def enlace_whatsapp(mensaje: str = "") -> str:
