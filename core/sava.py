@@ -16,7 +16,6 @@ from urllib.parse import quote
 EMPRESA = "SAVA Software"
 PRODUCTO = "SAVA Stock"
 LEMA = "SAVA Lleva La Tecnología A Tu Negocio Para Hacerlo Crecer"
-TITULAR = "Tu negocio, bajo control."
 DESCRIPCION = (
     "Creamos programas de inventario, ventas y analítica con inteligencia artificial para pequeñas y "
     "medianas empresas del Valle del Cauca. Lo instalamos en tu local, capacitamos a tu equipo y te "
@@ -219,4 +218,4 @@ def enlace_cotizacion(plan: str = "SAVA Basic") -> str:
 
 
 def enlace_diagnostico() -> str:
-    return enlace_whatsapp("Hola SAVA, quiero mi diagnóstico gratis de 30 min. Mi negocio y ciudad: ")
+    return enlace_whatsapp("Hola SAVA, quiero mi visita gratis de 30 min. Mi negocio y ciudad: ")

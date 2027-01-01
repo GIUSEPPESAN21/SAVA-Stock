@@ -101,6 +101,9 @@ def _celda(valor: str) -> str:
     return escape(valor)
 
 
+_LEMA_TITULAR = escape(sava.LEMA).replace("Para Hacerlo Crecer", "<span>Para Hacerlo Crecer</span>")
+
+
 def render(negocio: str, logo_sava: Path, acento: str = _AZUL_SAVA) -> None:
     """Pinta la página completa. `logo_sava`: logo de SAVA para fondo oscuro."""
     actual = sava.PRODUCTO
@@ -109,12 +112,12 @@ def render(negocio: str, logo_sava: Path, acento: str = _AZUL_SAVA) -> None:
     partes.append(
         "<div class='sv-hero'>"
         f"<img src='{_logo(logo_sava)}' alt='SAVA Software'>"
-        "<h1>Tu negocio, <span>bajo control.</span></h1>"
+        f"<h1>{_LEMA_TITULAR}</h1>"
         f"<p>{escape(sava.DESCRIPCION)}</p>"
-        f"<div class='sv-lema'>{escape(sava.EMPRESA)} · {escape(sava.LEMA)} · {escape(sava.ZONA)}</div>"
+        f"<div class='sv-lema'>{escape(sava.EMPRESA)} · {escape(sava.ZONA)}</div>"
         "<div class='sv-botones'>"
         + _a(f"Cotizar {actual}", sava.enlace_cotizacion(actual), "wa")
-        + _a("Diagnóstico gratis de 30 min", sava.enlace_diagnostico(), "claro")
+        + _a("Visita gratis de 30 min", sava.enlace_diagnostico(), "claro")
         + "</div></div>"
     )
 
